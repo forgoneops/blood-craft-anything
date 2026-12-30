@@ -3,8 +3,12 @@ name: Blood CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: write
 
 jobs:
   verify:
@@ -26,8 +30,19 @@ jobs:
           blood test
           blood build -o blood-craft-anything
 
-      - name: Live Binary Verification (doctor + checksec + full-audit)
+      - name: Live Binary Verification (doctor + checksec + full-audit + ui-audit)
         run: |
           ./blood-craft-anything doctor
           ./blood-craft-anything checksec ./blood-craft-anything
           ./blood-craft-anything full-audit ./blood-craft-anything
+          ./blood-craft-anything design-tokens editorial-obsidian
+
+      - name: Publish Linux x86_64 Release Binary on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cp blood-craft-anything blood-craft-anything-linux-x86_64
+          sha256sum blood-craft-anything-linux-x86_64 > SHA256SUMS.txt
+          gh release upload "$TAG" blood-craft-anything-linux-x86_64 SHA256SUMS.txt --clobber

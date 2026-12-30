@@ -4,6 +4,17 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-12-30
+
+### Added
+- **Prebuilt Linux x86_64 Release Binary & Fast Installer (`install.sh`, `.github/workflows/ci.yml`)**:
+  - `install.sh` now downloads the prebuilt `blood-craft-anything-linux-x86_64` binary from GitHub Releases and verifies `SHA256SUMS.txt` in ~2 seconds, with automatic fallback to source build on other platforms.
+  - GitHub Actions CI automatically builds, verifies, and uploads `blood-craft-anything-linux-x86_64` + `SHA256SUMS.txt` on every `v*` tag push.
+- **Live Dogfooding Demo Video (`assets/demo-dogfood.mp4`, updated `assets/promo.mp4` & `assets/promo.gif`)**: real captured outputs from `doctor`, `ui-audit https://blood-lang.org/`, `craft`, Blood Browser rendered output, and the Workbench UI.
+- **Craft v2 — Live Native HTTP Server Runtime, SQL DDL & Oracle Diff (`craft_synth.blood`)**:
+  - Synthesized Blood apps now ship as an **8-file** zero-dependency project including `server.blood` (`./<app> serve [port]` on pure `std.sys.Net`) serving `/` (WCAG-AA UI), `/api/health`, `/api/blueprint`, `/api/routes`, `/api/schema`, and every discovered target API route.
+  - Added `sql-ddl` CLI command for discovered SQLite schemas and automatic `oracle_diff` verification (`oracle_status`) when crafting native binaries.
+
 ## [4.0.0] - 2026-12-30
 
 ### Added — The 103-Tool Pure-Blood Standalone Synthesis & Anti-Slop UI Milestone (103 tools / 26 toolsets, 47/47 tests, 0 FFI, 0 unsafe)
