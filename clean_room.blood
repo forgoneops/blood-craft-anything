@@ -1,0 +1,69 @@
+namespace blood_craft_anything.clean_room
+
+@derive(std.Json, Eq, Show)
+pub struct PolicyConfig {
+    /// Clean room is ON by default (Deep mode OFF) — refuses reading internal bytes of targets until explicitly enabled.
+    pub deep_mode: bool = false
+    /// Optional read-root boundary (`--read-root`), enforcing AGENTS.md Rule #18 path containment.
+    pub read_root: str = ""
+    /// Optional write-root boundary (`--write-root`).
+    pub write_root: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct PolicyDecision {
+    pub allowed: bool
+    pub code: str
+    pub reason: str
+}
+
+pub fn default_policy() -> PolicyConfig {
+    PolicyConfig { deep_mode: false, read_root: "", write_root: "" }
+}
+
+/// Checks whether `target_path` is safely contained within `root` (when configured) and free of `..` traversal.
+pub fn check_path_boundary(root: str, target_path: str) -> PolicyDecision {
+    let p = target_path.trim()
+    if p.is_empty() {
+        return PolicyDecision { allowed: false, code: "invalid_path", reason: "Path is empty" }
+    }
+    if p.contains("..") {
+        return PolicyDecision { allowed: false, code: "path_traversal", reason: "Path traversal ('..') is forbidden" }
+    }
+    let r = root.trim()
+    if !r.is_empty() {
+        let norm_p = std.path.normalize(p)
+        let norm_r = std.path.normalize(r)
+        if !norm_p.starts_with(norm_r) {
+            return PolicyDecision {
+                allowed: false,
+                code: "outside_root",
+                reason: "Path '${norm_p}' is outside allowed root '${norm_r}'",
+            }
+        }
+    }
+    PolicyDecision { allowed: true, code: "ok", reason: "within_boundary" }
+}
+
+/// Enforces Clean Room mode before inspecting target internals.
+pub fn check_deep_access(policy: PolicyConfig, tool_id: str) -> PolicyDecision {
+    if !policy.deep_mode {
+        return PolicyDecision {
+            allowed: false,
+            code: "clean_room",
+            reason: "Tool '${tool_id}' requires Deep mode (enable deep_mode or start with --deep)",
+        }
+    }
+    PolicyDecision { allowed: true, code: "ok", reason: "deep_mode_enabled" }
+}
+
+test "clean_room enforces deep mode and read/write root containment" {
+    let pol = default_policy()
+    assert !check_deep_access(pol, "core_target_triage").allowed
+    pol.deep_mode = true
+    assert check_deep_access(pol, "core_target_triage").allowed
+
+    assert !check_path_boundary("/workspace", "/etc/passwd").allowed
+    assert !check_path_boundary("/workspace", "/workspace/../etc/passwd").allowed
+    assert check_path_boundary("/workspace", "/workspace/app/main.bin").allowed
+}

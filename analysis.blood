@@ -1,0 +1,229 @@
+namespace blood_craft_anything.analysis
+
+pub const MAX_SCAN_BYTES: u64 = 16_777_216
+
+@derive(std.Json, Eq, Show)
+pub struct TriageResult {
+    pub path: str
+    pub inspection: blood_craft_anything.formats.FormatInspection
+    pub sample_strings: Vec<blood_craft_anything.formats.ExtractedString> = []
+    pub url_count: u64 = 0
+    pub secret_suspect_count: u64 = 0
+    pub coverage: str = "complete"
+}
+
+@derive(std.Json, Eq, Show)
+pub struct StringSearchPage {
+    pub path: str
+    pub query: str
+    pub offset: u64
+    pub limit: u64
+    pub total_matched: u64
+    pub scanned_bytes: u64
+    pub coverage: str
+    pub hits: Vec<blood_craft_anything.formats.ExtractedString> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct CompareReport {
+    pub left_path: str
+    pub right_path: str
+    pub same_fingerprint: bool
+    pub left_format: str
+    pub right_format: str
+    pub left_size: u64
+    pub right_size: u64
+    pub entropy_delta_milli: i64
+    pub added_strings: Vec<str> = []
+    pub removed_strings: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct RebuildCheckReport {
+    pub original_path: str
+    pub rebuilt_path: str
+    pub original_format: str
+    pub rebuilt_format: str
+    pub shared_feature_strings: u64
+    pub missing_feature_strings: Vec<str> = []
+    pub parity_percent: u64
+    pub confidence: str
+}
+
+/// Runs format-aware triage on a file or directory, returning observed metadata, entropy, and tagged strings.
+pub fn triage_file(path: str) -> TriageResult needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, MAX_SCAN_BYTES)?
+    let slice = raw.view_of()
+    let insp = blood_craft_anything.formats.inspect_bytes(slice)
+    let strs = blood_craft_anything.formats.extract_strings(slice, 5, 250)
+    let urls: u64 = 0
+    let secs: u64 = 0
+    for s in strs {
+        if s.tag == "url" { urls += 1 }
+        if s.tag == "secret_suspect" { secs += 1 }
+    }
+    let sample: Vec<blood_craft_anything.formats.ExtractedString> = []
+    let cap = if strs.len() > 25 { 25 } else { strs.len() }
+    for i in 0..cap {
+        sample.push(strs[i].clone())
+    }
+    let cov = if raw.len() >= MAX_SCAN_BYTES { "bounded_16MiB" } else { "complete" }
+    TriageResult {
+        path: path.clone(),
+        inspection: insp,
+        sample_strings: sample,
+        url_count: urls,
+        secret_suspect_count: secs,
+        coverage: cov,
+    }
+}
+
+/// Paged string search with explicit byte coverage reporting ("Absence is not proof").
+pub fn search_strings_paged(
+    path: str,
+    query: str,
+    offset: u64,
+    limit: u64,
+) -> StringSearchPage needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, MAX_SCAN_BYTES)?
+    let all = blood_craft_anything.formats.extract_strings(raw.view_of(), 4, 2000)
+    let q = std.text.ascii_lower_str(query.trim())
+    let matched: Vec<blood_craft_anything.formats.ExtractedString> = []
+    for s in all {
+        if q.is_empty() || std.text.ascii_lower_str(s.value).contains(q) || s.tag == q {
+            matched.push(s.clone())
+        }
+    }
+    let lim = if limit == 0 || limit > 100 { 25 } else { limit }
+    let page: Vec<blood_craft_anything.formats.ExtractedString> = []
+    let end = if offset + lim > matched.len() { matched.len() } else { offset + lim }
+    if offset < matched.len() {
+        for i in offset..end {
+            page.push(matched[i].clone())
+        }
+    }
+    let cov = if raw.len() >= MAX_SCAN_BYTES { "bounded_16MiB" } else { "complete" }
+    StringSearchPage {
+        path: path.clone(),
+        query: query.trim(),
+        offset,
+        limit: lim,
+        total_matched: matched.len(),
+        scanned_bytes: raw.len(),
+        coverage: cov,
+        hits: page,
+    }
+}
+
+/// Compares two targets by fingerprint, format, size, entropy, and extracted string deltas.
+pub fn compare_files(left_path: str, right_path: str) -> CompareReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let left_raw = std.sys.Fs.read_regular_bounded(left_path, MAX_SCAN_BYTES)?
+    let right_raw = std.sys.Fs.read_regular_bounded(right_path, MAX_SCAN_BYTES)?
+    let li = blood_craft_anything.formats.inspect_bytes(left_raw.view_of())
+    let ri = blood_craft_anything.formats.inspect_bytes(right_raw.view_of())
+    let ls = blood_craft_anything.formats.extract_strings(left_raw.view_of(), 6, 400)
+    let rs = blood_craft_anything.formats.extract_strings(right_raw.view_of(), 6, 400)
+
+    let lset = Set.new<str>()
+    for s in ls { let _ = lset.insert(s.value.clone()) }
+    let rset = Set.new<str>()
+    for s in rs { let _ = rset.insert(s.value.clone()) }
+
+    let added: Vec<str> = []
+    for s in rs {
+        if !lset.contains(s.value) && !added.contains(s.value) {
+            added.push(s.value.clone())
+            if added.len() >= 30 { break }
+        }
+    }
+    let removed: Vec<str> = []
+    for s in ls {
+        if !rset.contains(s.value) && !removed.contains(s.value) {
+            removed.push(s.value.clone())
+            if removed.len() >= 30 { break }
+        }
+    }
+    CompareReport {
+        left_path: left_path.clone(),
+        right_path: right_path.clone(),
+        same_fingerprint: li.fingerprint == ri.fingerprint,
+        left_format: li.format_name,
+        right_format: ri.format_name,
+        left_size: li.size_bytes,
+        right_size: ri.size_bytes,
+        entropy_delta_milli: ri.entropy_milli.to_i64() - li.entropy_milli.to_i64(),
+        added_strings: added,
+        removed_strings: removed,
+    }
+}
+
+/// Evaluates how well a rebuilt artifact covers observed feature/API strings from the original target.
+pub fn rebuild_check(original_path: str, rebuilt_path: str) -> RebuildCheckReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let orig_raw = std.sys.Fs.read_regular_bounded(original_path, MAX_SCAN_BYTES)?
+    let reb_raw = std.sys.Fs.read_regular_bounded(rebuilt_path, MAX_SCAN_BYTES)?
+    let oi = blood_craft_anything.formats.inspect_bytes(orig_raw.view_of())
+    let ri = blood_craft_anything.formats.inspect_bytes(reb_raw.view_of())
+    let ostrs = blood_craft_anything.formats.extract_strings(orig_raw.view_of(), 6, 300)
+    let rstrs = blood_craft_anything.formats.extract_strings(reb_raw.view_of(), 6, 500)
+
+    let rset = Set.new<str>()
+    for s in rstrs { let _ = rset.insert(std.text.ascii_lower_str(s.value)) }
+
+    let orig_unique = Set.new<str>()
+    let shared: u64 = 0
+    let missing: Vec<str> = []
+    for s in ostrs {
+        let low = std.text.ascii_lower_str(s.value)
+        if orig_unique.contains(low) { continue }
+        let _ = orig_unique.insert(low.clone())
+        if rset.contains(low) {
+            shared += 1
+        } else if missing.len() < 25 {
+            missing.push(s.value.clone())
+        }
+    }
+    let total = orig_unique.len()
+    let pct: u64 = if total == 0 { 100 } else { (shared * 100) / total }
+    let conf = if total < 5 {
+        "low_sample"
+    } else if pct >= 85 {
+        "high"
+    } else if pct >= 50 {
+        "medium"
+    } else {
+        "low"
+    }
+    RebuildCheckReport {
+        original_path: original_path.clone(),
+        rebuilt_path: rebuilt_path.clone(),
+        original_format: oi.format_name,
+        rebuilt_format: ri.format_name,
+        shared_feature_strings: shared,
+        missing_feature_strings: missing,
+        parity_percent: pct,
+        confidence: conf,
+    }
+}
+
+test "analysis triages, searches strings paged, compares, and runs rebuild_check" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/orig.txt", "https://api.service.local/v1\nauth_handler\nexport_report\n")?
+        std.sys.write_text("/rebuilt.txt", "https://api.service.local/v1\nauth_handler\nnew_blood_engine\n")?
+
+        let tri = triage_file("/orig.txt")?
+        assert tri.url_count == 1
+        assert tri.coverage == "complete"
+
+        let pg = search_strings_paged("/orig.txt", "auth", 0, 10)?
+        assert pg.total_matched == 1
+
+        let cmp = compare_files("/orig.txt", "/rebuilt.txt")?
+        assert !cmp.same_fingerprint
+        assert cmp.added_strings.contains("new_blood_engine")
+        assert cmp.removed_strings.contains("export_report")
+
+        let rc = rebuild_check("/orig.txt", "/rebuilt.txt")?
+        assert rc.shared_feature_strings == 2
+        assert rc.missing_feature_strings.contains("export_report")
+    }
+}

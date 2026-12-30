@@ -1,0 +1,125 @@
+namespace blood_craft_anything.mcp
+
+@derive(std.Json, Eq, Show)
+pub struct McpCallParams {
+    pub name: str = ""
+    pub arguments: str = "{}"
+    pub uri: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct McpRequest {
+    pub jsonrpc: str = "2.0"
+    pub id: u64 = 0
+    pub method: str
+    pub params: McpCallParams = McpCallParams {}
+}
+
+@derive(std.Json, Eq, Show)
+pub struct McpResponse {
+    pub jsonrpc: str = "2.0"
+    pub id: u64 = 0
+    pub ok: bool
+    pub result_json: str
+}
+
+/// Handles a single JSON-RPC 2.0 MCP request against the unified Blood Craft Anything engine.
+pub fn handle_line(
+    mut engine: blood_craft_anything.engine.EngineState,
+    line: str,
+    now_ms: u64,
+) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let req = std.json.decode<McpRequest>(line) catch {
+        std.json.Bad { .. } => {
+            return std.json.encode(McpResponse { id: 0, ok: false, result_json: r#"{"error":"invalid_json_rpc"}"# })
+        }
+    }
+    match req.method {
+        "initialize" => std.json.encode(McpResponse {
+            id: req.id,
+            ok: true,
+            result_json: r#"{"server":"blood-craft-anything","version":"0.1.0","protocol":"2024-11-05"}"#,
+        })
+        "notifications/initialized" => ""
+        "tools/list" => {
+            let tools = blood_craft_anything.engine.visible_tools(engine)
+            std.json.encode(McpResponse { id: req.id, ok: true, result_json: std.json.encode(tools) })
+        }
+        "tools/call" => {
+            let res = blood_craft_anything.engine.dispatch(mut engine, req.params.name, req.params.arguments, now_ms)
+            std.json.encode(McpResponse { id: req.id, ok: res.ok, result_json: std.json.encode(res) })
+        }
+        "resources/list" => {
+            let uris: Vec<str> = []
+            for ev in engine.investigation.evidence {
+                uris.push("evidence://${ev.id}")
+            }
+            std.json.encode(McpResponse { id: req.id, ok: true, result_json: std.json.encode(uris) })
+        }
+        "resources/read" => {
+            let want = req.params.uri.replace("evidence://", "")
+            for ev in engine.investigation.evidence {
+                if ev.id == want {
+                    return std.json.encode(McpResponse { id: req.id, ok: true, result_json: std.json.encode(ev) })
+                }
+            }
+            std.json.encode(McpResponse { id: req.id, ok: false, result_json: r#"{"error":"evidence_not_found"}"# })
+        }
+        _ => std.json.encode(McpResponse { id: req.id, ok: false, result_json: r#"{"error":"method_not_found"}"# })
+    }
+}
+
+/// Interactive line-delimited MCP stdio server (replies immediately on every newline).
+pub fn serve_stdio(
+    mut engine: blood_craft_anything.engine.EngineState,
+) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let pending = ""
+    let chunk = std.bytes.Bytes.with_capacity(4096)
+    loop {
+        chunk.clear()
+        let n = std.sys.Stdio.read_in(mut chunk)?
+        if n == 0 { break }
+        if (try chunk.to_str()) is .Ok(part) {
+            pending.push(part)
+        }
+        loop {
+            let nl = pending.find("\n") catch { std.NotFound => break }
+            let line_v: view str = pending[0..nl]
+            let line = line_v.to_owned().trim()
+            let rest_v: view str = pending[(nl + 1)..pending.len()]
+            pending = rest_v.to_owned()
+            if line.is_empty() { continue }
+            let reply = handle_line(mut engine, line, std.sys.Clock.now())
+            if !reply.is_empty() {
+                std.sys.Stdio.write_out("${reply}\n")?
+            }
+        }
+    }
+    let tail = pending.trim()
+    if !tail.is_empty() {
+        let reply = handle_line(mut engine, tail, std.sys.Clock.now())
+        if !reply.is_empty() {
+            std.sys.Stdio.write_out("${reply}\n")?
+        }
+    }
+}
+
+test "mcp server handles initialize, tools/list, tools/call, and evidence:// resources" {
+    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Env.Empty } {
+        std.sys.write_text("/bin.txt", "hello_craft_anything\n")?
+        let pol = blood_craft_anything.clean_room.PolicyConfig { deep_mode: true }
+        let eng = blood_craft_anything.engine.init_engine("/mcp-bca", pol, true)?
+
+        let r1 = handle_line(mut eng, r#"{"id":1,"method":"initialize"}"#, 1)
+        assert r1.contains("blood-craft-anything")
+
+        let r2 = handle_line(mut eng, r#"{"id":2,"method":"tools/list"}"#, 2)
+        assert r2.contains("core_target_triage")
+
+        let r3 = handle_line(mut eng, r#"{"id":3,"method":"tools/call","params":{"name":"core_target_open","arguments":"{\"path\":\"/bin.txt\"}"}}"#, 3)
+        assert r3.contains("Text/Source")
+
+        let r4 = handle_line(mut eng, r#"{"id":4,"method":"resources/read","params":{"uri":"evidence://ev-2"}}"#, 4)
+        assert r4.contains("Text/Source")
+    }
+}

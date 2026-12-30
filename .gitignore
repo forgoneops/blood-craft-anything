@@ -1,0 +1,13 @@
+# Compiled native binaries
+/blood-craft-anything
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+
+# Local runtime state & Blood store/cache
+.blood/
+.blood-craft-anything-data/
+*.corrupt-*
+/tmp/

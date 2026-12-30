@@ -1,0 +1,415 @@
+namespace blood_craft_anything.evidence
+
+/// Epistemic classification enforced on every evidence item and finding:
+/// - Observed: straight from bytes, headers, or live captures.
+/// - Derived: computed deterministically from observations (entropy, diffs, symbol counts).
+/// - Inferred: analyst/model judgment about intent or architecture.
+@derive(Copy, Eq, Show, std.Json)
+pub enum ClaimKind {
+    Observed
+    Derived
+    Inferred
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum StepStatus {
+    Todo
+    Doing
+    Done
+    Blocked
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum HypothesisStatus {
+    Open
+    Supported
+    Refuted
+    Abandoned
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum UnknownStatus {
+    Open
+    Verified
+    Dismissed
+}
+
+@derive(std.Json, Eq, Show)
+pub struct EvidenceRecord {
+    pub id: str
+    pub kind: ClaimKind = .Observed
+    pub target_id: str = ""
+    pub source_tool: str
+    pub summary: str
+    pub detail: str = ""
+    pub coverage: str = "complete"
+    pub created_ms: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Brief {
+    pub question: str = ""
+    pub purpose: str = ""
+    pub constraints: str = ""
+    pub done_criteria: str = ""
+    pub updated_ms: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct PlanStep {
+    pub id: str
+    pub title: str
+    pub status: StepStatus = .Todo
+    pub reason: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Hypothesis {
+    pub id: str
+    pub claim: str
+    pub prediction: str
+    pub status: HypothesisStatus = .Open
+    pub evidence_ids: Vec<str> = []
+    pub created_ms: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Finding {
+    pub id: str
+    pub statement: str
+    pub kind: ClaimKind = .Observed
+    pub evidence_ids: Vec<str> = []
+    pub created_ms: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct UnknownItem {
+    pub id: str
+    pub question: str
+    pub boundary: str = ""
+    pub status: UnknownStatus = .Open
+    pub resolution: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct TargetEntry {
+    pub id: str
+    pub path: str
+    pub format: str = "unknown"
+    pub size_bytes: u64 = 0
+    pub fingerprint: str = ""
+    pub opened_ms: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct JournalEntry {
+    pub seq: u64
+    pub tool: str
+    pub summary: str
+    pub ok: bool
+    pub timestamp_ms: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct InvestigationState {
+    pub revision: u64 = 0
+    pub active_target_id: str = ""
+    pub targets: Vec<TargetEntry> = []
+    pub brief: Brief = Brief {}
+    pub plan: Vec<PlanStep> = []
+    pub evidence: Vec<EvidenceRecord> = []
+    pub hypotheses: Vec<Hypothesis> = []
+    pub findings: Vec<Finding> = []
+    pub unknowns: Vec<UnknownItem> = []
+    pub handoff: str = ""
+    pub journal: Vec<JournalEntry> = []
+    pub next_id: u64 = 1
+}
+
+@derive(std.Json, Eq, Show)
+pub struct EvidenceDraft {
+    pub kind: ClaimKind = .Observed
+    pub target_id: str = ""
+    pub source_tool: str
+    pub summary: str
+    pub detail: str = ""
+    pub coverage: str = "complete"
+}
+
+@derive(std.Json, Eq, Show)
+pub struct FindingDraft {
+    pub statement: str
+    pub kind: ClaimKind = .Observed
+    pub evidence_ids: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct HypothesisDraft {
+    pub claim: str
+    pub prediction: str = ""
+}
+
+pub fn default_state() -> InvestigationState {
+    InvestigationState {}
+}
+
+pub fn has_evidence(state: InvestigationState, id: str) -> bool {
+    for ev in state.evidence {
+        if ev.id == id { return true }
+    }
+    false
+}
+
+pub fn record_evidence(mut state: InvestigationState, draft: EvidenceDraft, now_ms: u64) -> Option<EvidenceRecord> {
+    let sum = draft.summary.trim()
+    if sum.is_empty() { return .None }
+    let id = "ev-${state.next_id}"
+    state.next_id += 1
+    state.revision += 1
+    let rec = EvidenceRecord {
+        id,
+        kind: draft.kind,
+        target_id: draft.target_id.trim(),
+        source_tool: draft.source_tool.trim(),
+        summary: sum,
+        detail: draft.detail.clone(),
+        coverage: if draft.coverage.trim().is_empty() { "complete" } else { draft.coverage.trim() },
+        created_ms: now_ms,
+    }
+    state.evidence.push(rec.clone())
+    .Some(rec)
+}
+
+pub fn write_brief(mut state: InvestigationState, brief: Brief, now_ms: u64) {
+    state.brief = Brief {
+        question: brief.question.trim(),
+        purpose: brief.purpose.trim(),
+        constraints: brief.constraints.trim(),
+        done_criteria: brief.done_criteria.trim(),
+        updated_ms: now_ms,
+    }
+    state.revision += 1
+}
+
+pub fn upsert_plan_step(mut state: InvestigationState, step: PlanStep) -> Option<PlanStep> {
+    let title = step.title.trim()
+    if title.is_empty() { return .None }
+    let id = if step.id.trim().is_empty() {
+        let nid = "step-${state.next_id}"
+        state.next_id += 1
+        nid
+    } else {
+        step.id.trim()
+    }
+    let clean = PlanStep { id: id.clone(), title, status: step.status, reason: step.reason.trim() }
+    for p in mut state.plan {
+        if p.id == id {
+            p.title = clean.title.clone()
+            p.status = clean.status
+            p.reason = clean.reason.clone()
+            state.revision += 1
+            return .Some(clean)
+        }
+    }
+    state.plan.push(clean.clone())
+    state.revision += 1
+    .Some(clean)
+}
+
+pub fn record_hypothesis(mut state: InvestigationState, draft: HypothesisDraft, now_ms: u64) -> Option<Hypothesis> {
+    let c = draft.claim.trim()
+    if c.is_empty() { return .None }
+    let id = "hyp-${state.next_id}"
+    state.next_id += 1
+    state.revision += 1
+    let h = Hypothesis {
+        id,
+        claim: c,
+        prediction: draft.prediction.trim(),
+        status: .Open,
+        evidence_ids: [],
+        created_ms: now_ms,
+    }
+    state.hypotheses.push(h.clone())
+    .Some(h)
+}
+
+pub fn update_hypothesis(
+    mut state: InvestigationState,
+    id: str,
+    status: HypothesisStatus,
+    evidence_ids: Vec<str>,
+) -> bool {
+    let valid_ids: Vec<str> = []
+    for eid in evidence_ids {
+        if has_evidence(state, eid) && !valid_ids.contains(eid) {
+            valid_ids.push(eid.clone())
+        }
+    }
+    for h in mut state.hypotheses {
+        if h.id == id {
+            h.status = status
+            for eid in valid_ids {
+                if !h.evidence_ids.contains(eid) {
+                    h.evidence_ids.push(eid.clone())
+                }
+            }
+            state.revision += 1
+            return true
+        }
+    }
+    false
+}
+
+/// Records an evidence-backed finding. Enforces Craft Anything's core rule:
+/// every finding MUST cite at least one existing `ev-*` evidence record.
+pub fn record_finding(mut state: InvestigationState, draft: FindingDraft, now_ms: u64) -> Option<Finding> {
+    let stmt = draft.statement.trim()
+    if stmt.is_empty() { return .None }
+    let valid_ids: Vec<str> = []
+    for eid in draft.evidence_ids {
+        if has_evidence(state, eid) && !valid_ids.contains(eid) {
+            valid_ids.push(eid.clone())
+        }
+    }
+    if valid_ids.is_empty() { return .None }
+    let id = "find-${state.next_id}"
+    state.next_id += 1
+    state.revision += 1
+    let f = Finding {
+        id,
+        statement: stmt,
+        kind: draft.kind,
+        evidence_ids: valid_ids,
+        created_ms: now_ms,
+    }
+    state.findings.push(f.clone())
+    .Some(f)
+}
+
+pub fn add_unknown(mut state: InvestigationState, question: str, boundary: str) -> Option<UnknownItem> {
+    let q = question.trim()
+    if q.is_empty() { return .None }
+    let id = "unk-${state.next_id}"
+    state.next_id += 1
+    state.revision += 1
+    let u = UnknownItem { id, question: q, boundary: boundary.trim(), status: .Open, resolution: "" }
+    state.unknowns.push(u.clone())
+    .Some(u)
+}
+
+pub fn verify_unknown(mut state: InvestigationState, id: str, status: UnknownStatus, resolution: str) -> bool {
+    for u in mut state.unknowns {
+        if u.id == id {
+            u.status = status
+            u.resolution = resolution.trim()
+            state.revision += 1
+            return true
+        }
+    }
+    false
+}
+
+pub fn write_handoff(mut state: InvestigationState, note: str) {
+    state.handoff = note.trim()
+    state.revision += 1
+}
+
+pub fn append_journal(mut state: InvestigationState, tool: str, summary: str, ok: bool, now_ms: u64) {
+    let seq = state.journal.len() + 1
+    state.journal.push(JournalEntry {
+        seq,
+        tool: tool.trim(),
+        summary: summary.trim(),
+        ok,
+        timestamp_ms: now_ms,
+    })
+    if state.journal.len() > 250 {
+        let kept: Vec<JournalEntry> = []
+        let start = state.journal.len() - 250
+        for i in start..state.journal.len() {
+            kept.push(state.journal[i].clone())
+        }
+        state.journal = kept
+    }
+}
+
+/// Renders an evidence-grounded Markdown investigation report built strictly from recorded findings.
+pub fn render_report_markdown(state: InvestigationState) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("# Blood Craft Anything — Investigation Report\n\n")
+    if !state.brief.question.is_empty() {
+        out.push_str("## Brief\n- **Question:** ${state.brief.question}\n")
+        if !state.brief.purpose.is_empty() { out.push_str("- **Purpose:** ${state.brief.purpose}\n") }
+        if !state.brief.constraints.is_empty() { out.push_str("- **Constraints:** ${state.brief.constraints}\n") }
+        out.push_str("\n")
+    }
+    out.push_str("## Targets (${state.targets.len()})\n")
+    for t in state.targets {
+        out.push_str("- `${t.id}`: `${t.path}` — **${t.format}** (${t.size_bytes} bytes, fp `${t.fingerprint}`)\n")
+    }
+    out.push_str("\n## Evidence-Backed Findings (${state.findings.len()})\n")
+    for f in state.findings {
+        let cites = std.text.join(f.evidence_ids, ", ")
+        out.push_str("- **[${f.id}]** (${f.kind}) ${f.statement} — _evidence: ${cites}_\n")
+    }
+    out.push_str("\n## Open Unknowns\n")
+    for u in state.unknowns {
+        if u.status is .Open {
+            out.push_str("- **[${u.id}]** ${u.question} _(boundary: ${u.boundary})_\n")
+        }
+    }
+    if !state.handoff.is_empty() {
+        out.push_str("\n## Handoff\n${state.handoff}\n")
+    }
+    out.to_str() ?? ""
+}
+
+pub fn load_or_init(path: str) -> InvestigationState needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return default_state() }
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    if (try raw.to_str()) is .Ok(txt) {
+        if (try std.json.decode<InvestigationState>(txt)) is .Ok(st) {
+            return st
+        }
+    }
+    default_state()
+}
+
+pub fn save_atomic(path: str, state: InvestigationState) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if (try std.path.parent(path)) is .Ok(dir) {
+        if !dir.is_empty() && !std.sys.Fs.exists(dir)? {
+            std.sys.Fs.make_dir_all(dir)?
+        }
+    }
+    let encoded = std.json.encode(state)
+    let bytes = std.bytes.of_str(encoded)
+    std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+test "evidence store enforces evidence-backed findings and renders report" {
+    let st = default_state()
+    // Findings without valid evidence ids are strictly rejected
+    assert record_finding(mut st, FindingDraft { statement: "Ungrounded claim", evidence_ids: ["ev-999"] }, 1) is .None
+
+    let .Some(ev) = record_evidence(mut st, EvidenceDraft {
+        kind: .Observed,
+        source_tool: "core_target_triage",
+        summary: "ELF64 x86_64 dynamic executable",
+    }, 10) else { fail std.NotFound {} }
+
+    let .Some(f) = record_finding(mut st, FindingDraft {
+        statement: "Target is an x86_64 Linux ELF binary",
+        kind: .Observed,
+        evidence_ids: [ev.id.clone()],
+    }, 20) else { fail std.NotFound {} }
+    assert f.evidence_ids.len() == 1
+
+    let .Some(h) = record_hypothesis(mut st, HypothesisDraft { claim: "Uses static linking", prediction: "No PT_INTERP" }, 30) else { fail std.NotFound {} }
+    assert update_hypothesis(mut st, h.id, .Refuted, [ev.id])
+    assert add_unknown(mut st, "Does it phone home?", "static scan only") is .Some(_)
+    write_handoff(mut st, "Continue with dynamic string audit.")
+    let md = render_report_markdown(st)
+    assert md.contains("x86_64 Linux ELF binary")
+    assert md.contains("ev-1")
+}

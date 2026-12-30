@@ -1,0 +1,185 @@
+namespace blood_craft_anything
+
+pub const VERSION: str = "0.1.0"
+pub const DEFAULT_PORT: u16 = 4174
+
+priv struct CliConfig {
+    command: str
+    port: u16
+    data_dir: str
+    deep_mode: bool
+    all_tools: bool
+    read_root: str
+    arg1: str
+    arg2: str
+}
+
+priv fn default_data_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("XDG_DATA_HOME") is .Some(xdg) {
+        if !xdg.is_empty() { return std.path.join(xdg, "blood-craft-anything") }
+    }
+    if std.sys.Env.var("HOME") is .Some(home) {
+        if !home.is_empty() { return std.path.join(home, ".local/share/blood-craft-anything") }
+    }
+    ".blood-craft-anything-data"
+}
+
+priv struct CliError {
+    message: str
+}
+
+priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliError } {
+    let command = "doctor"
+    let port: u16 = DEFAULT_PORT
+    let data_dir = default_data_dir()
+    let deep_mode = false
+    let all_tools = false
+    let read_root = ""
+    let arg1 = ""
+    let arg2 = ""
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i]
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+            command = a.clone()
+        } else if a == "--deep" {
+            deep_mode = true
+        } else if a == "--all-tools" {
+            all_tools = true
+        } else if a == "--port" {
+            if i + 1 >= args.len() { fail CliError { message: "missing value for --port" } }
+            i += 1
+            let p = std.num.parse_u64(args[i]) catch {
+                std.Malformed { .. } | std.Overflow { .. } => fail CliError { message: "invalid --port" }
+            }
+            if p < 1 || p > 65535 { fail CliError { message: "--port out of range" } }
+            port = p.to_u16()
+        } else if a == "--data-dir" {
+            if i + 1 >= args.len() { fail CliError { message: "missing value for --data-dir" } }
+            i += 1
+            data_dir = args[i].clone()
+        } else if a == "--read-root" || a == "--automation-read-root" {
+            if i + 1 >= args.len() { fail CliError { message: "missing value for --read-root" } }
+            i += 1
+            read_root = args[i].clone()
+        } else if arg1.is_empty() {
+            arg1 = a.clone()
+        } else if arg2.is_empty() {
+            arg2 = a.clone()
+        } else {
+            fail CliError { message: "unexpected argument: ${a}" }
+        }
+        i += 1
+    }
+    CliConfig { command, port, data_dir, deep_mode, all_tools, read_root, arg1, arg2 }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let cfg = parse_cli(args.view_of()) catch {
+            CliError { message } => {
+                std.sys.Stdio.eprintln("blood-craft-anything: ${message}")
+                return 2u8
+            }
+        }
+        let pol = blood_craft_anything.clean_room.default_policy()
+        pol.deep_mode = cfg.deep_mode
+        pol.read_root = cfg.read_root.clone()
+        pol.write_root = cfg.data_dir.clone()
+        match cfg.command {
+            "version" => {
+                std.sys.Stdio.write_out("blood-craft-anything ${VERSION} (Blood native)\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "--help" | "-h" => {
+                std.sys.Stdio.write_out("blood-craft-anything ${VERSION}\nUsage: blood-craft-anything [serve|mcp|triage FILE|strings FILE [QUERY]|compare LEFT RIGHT|rebuild-check ORIG REBUILT|build-blood TARGET OUT_DIR|doctor|version] [--deep] [--all-tools] [--read-root DIR] [--port N] [--data-dir DIR]\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "build-blood" => {
+                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
+                let res = blood_craft_anything.builder.scaffold_and_build_blood(blood_craft_anything.builder.BuildBloodRequest {
+                    target_path: cfg.arg1.clone(),
+                    out_dir: cfg.arg2.clone(),
+                    project_name: "",
+                    run_build: true,
+                }, eng.investigation)
+                let enc = std.json.encode(res)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if res.ok { 0u8 } else { 1u8 }
+            }
+            "doctor" => {
+                let tools = blood_craft_anything.engine.all_tool_specs()
+                std.sys.Stdio.write_out("blood-craft-anything doctor\n  version: ${VERSION}\n  data_dir: ${cfg.data_dir}\n  tools_registered: ${tools.len()}\n  deep_mode: ${cfg.deep_mode}\n  status: OK\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "triage" => {
+                let tri = blood_craft_anything.analysis.triage_file(cfg.arg1) catch {
+                    std.sys.IoError { .. } => { std.sys.Stdio.eprintln("triage failed: ${cfg.arg1}"); return 1u8 }
+                }
+                let enc = std.json.encode(tri)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "strings" => {
+                let pg = blood_craft_anything.analysis.search_strings_paged(cfg.arg1, cfg.arg2, 0, 50) catch {
+                    std.sys.IoError { .. } => { std.sys.Stdio.eprintln("strings failed: ${cfg.arg1}"); return 1u8 }
+                }
+                let enc = std.json.encode(pg)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "compare" => {
+                let cmp = blood_craft_anything.analysis.compare_files(cfg.arg1, cfg.arg2) catch {
+                    std.sys.IoError { .. } => { std.sys.Stdio.eprintln("compare failed"); return 1u8 }
+                }
+                let enc = std.json.encode(cmp)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "rebuild-check" => {
+                let rc = blood_craft_anything.analysis.rebuild_check(cfg.arg1, cfg.arg2) catch {
+                    std.sys.IoError { .. } => { std.sys.Stdio.eprintln("rebuild-check failed"); return 1u8 }
+                }
+                let enc = std.json.encode(rc)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "mcp" => {
+                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, cfg.all_tools) catch {
+                    std.sys.IoError { .. } => return 1u8
+                }
+                blood_craft_anything.mcp.serve_stdio(mut eng) catch {
+                    std.sys.IoError { .. } => return 1u8
+                }
+                0u8
+            }
+            _ => {
+                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch {
+                    std.sys.IoError { .. } => return 1u8
+                }
+                let shared = std.sync.Shared.new_mutex(move eng)
+                defer std.sync.Shared.release_mutex(move shared)
+                provide { blood_craft_anything.server.CraftApp(shared) } {
+                    let listener = http.listen(cfg.port) catch {
+                        std.sys.IoError { .. } => {
+                            std.sys.Stdio.eprintln("blood-craft-anything: failed to bind 127.0.0.1:${cfg.port}")
+                            return 1u8
+                        }
+                    }
+                    defer { std.sys.Net.close(move listener) ?? () }
+                    let signals = std.sys.Signals.open([.Int, .Term]) catch {
+                        std.sys.IoError { .. } => return 1u8
+                    }
+                    defer signals.close() ?? ()
+                    std.sys.Stdio.eprintln("Blood Craft Anything listening on http://127.0.0.1:${cfg.port}")
+                    http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue }) catch {
+                        std.sys.IoError { .. } => return 1u8
+                        e => { std.sys.Stdio.eprintln("route conflict: $e"); return 1u8 }
+                    }
+                    0u8
+                }
+            }
+        }
+    }
+}

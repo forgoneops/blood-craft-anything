@@ -1,0 +1,153 @@
+namespace blood_craft_anything.server
+
+pub const MAX_BODY_BYTES: u64 = 262_144
+
+@derive(std.Json, Eq, Show)
+pub struct HealthResponse {
+    pub ok: bool
+    pub engine: str
+    pub version: str
+    pub deep_mode: bool
+}
+
+@derive(std.Json, Eq, Show)
+pub struct InvestigationResponse {
+    pub ok: bool
+    pub deep_mode: bool
+    pub investigation: blood_craft_anything.evidence.InvestigationState
+    pub toolsets: Vec<blood_craft_anything.engine.ToolsetInfo>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ToolDispatchRequest {
+    pub tool_id: str
+    pub args_json: str = "{}"
+}
+
+@derive(Copy, std.Json, Eq, Show)
+pub struct DeepModeRequest {
+    pub deep_mode: bool
+}
+
+priv fn harden(move resp: http.Response) -> http.Response {
+    resp
+        .with_header("cache-control", "no-store")
+        .with_header("x-content-type-options", "nosniff")
+}
+
+priv fn is_loopback_host(host: str) -> bool {
+    let h = std.text.ascii_lower_str(host.trim())
+    h == "127.0.0.1" || h.starts_with("127.0.0.1:") || h == "localhost" || h.starts_with("localhost:") || h.starts_with("[::1]")
+}
+
+priv fn is_loopback_origin(origin: str) -> bool {
+    let o = std.text.ascii_lower_str(origin.trim())
+    o.starts_with("http://127.0.0.1") || o.starts_with("http://localhost") || o.starts_with("http://[::1]")
+}
+
+priv fn check_guards(req: http.Request) -> Option<http.Response> {
+    if req.header("host") is .Some(host) {
+        if !is_loopback_host(host) {
+            return .Some(harden(http.Response.error_json(403, "host_forbidden", "Loopback host required")))
+        }
+    }
+    if req.header("origin") is .Some(origin) {
+        if !is_loopback_origin(origin) {
+            return .Some(harden(http.Response.error_json(403, "origin_forbidden", "Cross-origin forbidden")))
+        }
+    }
+    if req.body_bytes().len() > MAX_BODY_BYTES {
+        return .Some(harden(http.Response.error_json(413, "too_large", "Body exceeds 256 KiB limit")))
+    }
+    .None
+}
+
+pub layer CraftApp(
+    state: std.sync.Shared<std.sync.Mutex<blood_craft_anything.engine.EngineState>>,
+): http.App needs { std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Env } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/api/health", 1)?
+        b.add(.Get, "/api/investigation", 2)?
+        b.add(.Post, "/api/tool", 3)?
+        b.add(.Post, "/api/settings/deep", 4)?
+        b.add(.Get, "/api/report", 5)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if check_guards(req) is .Some(blocked) { return blocked }
+        if http.unmatched_response(req) is .Some(answer) { return harden(answer) }
+        match req.route_id {
+            0 => {
+                let page = blood_craft_anything.ui_html.index_html()
+                harden(http.Response.text(200, move page).with_content_type("text/html; charset=utf-8"))
+            }
+            1 => {
+                let deep = std.sync.Shared.with_mutex(state, { st => st.policy.deep_mode })
+                harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "0.1.0", deep_mode: deep }))
+            }
+            2 => {
+                let resp = std.sync.Shared.with_mutex(state, { st =>
+                    InvestigationResponse {
+                        ok: true,
+                        deep_mode: st.policy.deep_mode,
+                        investigation: st.investigation.clone(),
+                        toolsets: blood_craft_anything.engine.list_toolsets(st),
+                    }
+                })
+                harden(http.Response.json(200, resp))
+            }
+            3 => {
+                let body = req.json<ToolDispatchRequest>() catch { http.Answered { answer } => return harden(answer) }
+                let now = std.sys.Clock.now()
+                std.sync.Shared.with_mutex(state, { mut st =>
+                    let res = blood_craft_anything.engine.dispatch(mut st, body.tool_id, body.args_json, now)
+                    let code: u16 = if res.ok { 200 } else if res.error_code == "clean_room" || res.error_code == "outside_root" { 403 } else { 400 }
+                    harden(http.Response.json(code, res))
+                })
+            }
+            4 => {
+                let body = req.json<DeepModeRequest>() catch { http.Answered { answer } => return harden(answer) }
+                std.sync.Shared.with_mutex(state, { mut st =>
+                    st.policy.deep_mode = body.deep_mode
+                    harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "0.1.0", deep_mode: st.policy.deep_mode }))
+                })
+            }
+            5 => {
+                let md = std.sync.Shared.with_mutex(state, { st =>
+                    blood_craft_anything.evidence.render_report_markdown(st.investigation)
+                })
+                harden(http.Response.text(200, move md).with_content_type("text/markdown; charset=utf-8"))
+            }
+            _ => harden(http.Response.error_json(404, "not_found", "Unknown route"))
+        }
+    }
+}
+
+test "HTTP workbench enforces loopback guards, clean room, and tool dispatch" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Process.Test, std.sys.Env.Empty } {
+        std.sys.write_text("/app.wasm", "\x00asm\x01\x00\x00\x00")?
+        let pol = blood_craft_anything.clean_room.default_policy()
+        let eng = blood_craft_anything.engine.init_engine("/bca-http", pol, true)?
+        let shared = std.sync.Shared.new_mutex(move eng)
+        defer std.sync.Shared.release_mutex(move shared)
+        provide { CraftApp(shared) } {
+            let bad = http.call(.Get, "/api/health", "Host: evil.example\r\n")
+            assert bad.status == 403
+
+            let ui = http.call(.Get, "/", "Host: 127.0.0.1:4174\r\n")
+            assert ui.status == 200
+
+            // Clean room blocks triage with 403
+            let blk = http.call(.Post, "/api/tool", "Host: 127.0.0.1:4174\r\nContent-Type: application/json\r\n", r#"{"tool_id":"core_target_open","args_json":"{\"path\":\"/app.wasm\"}"}"#)
+            assert blk.status == 403
+
+            // Enable Deep mode -> triage succeeds
+            let en = http.call(.Post, "/api/settings/deep", "Host: 127.0.0.1:4174\r\nContent-Type: application/json\r\n", r#"{"deep_mode":true}"#)
+            assert en.status == 200
+
+            let ok = http.call(.Post, "/api/tool", "Host: 127.0.0.1:4174\r\nContent-Type: application/json\r\n", r#"{"tool_id":"core_target_open","args_json":"{\"path\":\"/app.wasm\"}"}"#)
+            assert ok.status == 200
+        }
+    }
+}

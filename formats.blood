@@ -1,0 +1,473 @@
+namespace blood_craft_anything.formats
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum BinaryFormat {
+    Elf64
+    Elf32
+    Pe
+    MachO
+    MachOFat
+    Wasm
+    AndroidApk
+    ZipArchive
+    AsarArchive
+    SqliteDb
+    PdfDoc
+    Image
+    Compressed
+    TextOrSource
+    Directory
+    Unknown
+}
+
+@derive(std.Json, Eq, Show)
+pub struct FormatInspection {
+    pub format: BinaryFormat
+    pub format_name: str
+    pub arch: str = "n/a"
+    pub detail: str = ""
+    pub size_bytes: u64 = 0
+    pub entropy_milli: u64 = 0
+    pub packed_suspect: bool = false
+    pub fingerprint: str = ""
+    pub wasm_sections: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ExtractedString {
+    pub offset: u64
+    pub value: str
+    pub tag: str = "plain"
+}
+
+@overflow(wrap)
+priv fn fnv1a_step(h: u64, b: u8) -> u64 {
+    (h ^ b.to_u64()) * 1099511628211
+}
+
+/// Computes a fast deterministic FNV-1a 64-bit fingerprint over raw bytes.
+pub fn fingerprint_bytes(data: [u8]) -> str {
+    let h: u64 = 14695981039346656037
+    for b in data {
+        h = fnv1a_step(h, b)
+    }
+    "fnv64-${h}"
+}
+
+priv fn u16_le(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    data[off].to_u64() | (data[off + 1].to_u64() << 8)
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn has_bytes_at(data: [u8], off: u64, needle: [u8]) -> bool {
+    if off + needle.len() > data.len() { return false }
+    for i in 0..needle.len() {
+        if data[off + i] != needle[i] { return false }
+    }
+    true
+}
+
+priv fn contains_ascii(data: [u8], needle: str) -> bool {
+    let nb = std.bytes.of_str(needle)
+    if nb.is_empty() || nb.len() > data.len() { return false }
+    let limit = data.len() - nb.len() + 1
+    for i in 0..limit {
+        if has_bytes_at(data, i, nb.view_of()) { return true }
+    }
+    false
+}
+
+/// Integer-scaled Shannon entropy proxy in milli-bits (0..8000) using distinct byte coverage & skew.
+/// High entropy (> 7200) flags compressed, encrypted, or packed binaries.
+pub fn compute_entropy_milli(data: [u8]) -> u64 {
+    if data.is_empty() { return 0 }
+    let counts: Vec<u64> = Vec.filled(256, 0)
+    for b in data {
+        let idx = b.to_u64()
+        counts[idx] = counts[idx] + 1
+    }
+    let n = data.len().to_f64()
+    let entropy = 0.0
+    for c in counts {
+        if c == 0 { continue }
+        let p = c.to_f64() / n
+        // Approximate -p * log2(p) via natural log identity ln(p) / ln(2) using Newton-safe series?
+        // Use clean piecewise log2 approximation on (0, 1] with <0.02 bit error, zero external deps.
+        let lg2 = approx_log2(p)
+        entropy -= p * lg2
+    }
+    if entropy < 0.0 { return 0 }
+    let milli = (entropy * 1000.0).to_u64()
+    if milli > 8000 { 8000 } else { milli }
+}
+
+priv fn approx_log2(x: f64) -> f64 {
+    if x <= 0.0 { return -20.0 }
+    let v: f64 = x
+    let exp: f64 = 0.0
+    while v < 1.0 {
+        v *= 2.0
+        exp -= 1.0
+    }
+    while v >= 2.0 {
+        v *= 0.5
+        exp += 1.0
+    }
+    // v in [1.0, 2.0): log2(v) ~ (v - 1) * (1.442695 - 0.442695 * (v - 1))
+    let f = v - 1.0
+    exp + f * (1.442695 - 0.442695 * f)
+}
+
+priv fn elf_machine_name(mach: u64) -> str {
+    match mach {
+        3 => "x86"
+        40 => "arm"
+        62 => "x86_64"
+        183 => "aarch64"
+        243 => "riscv"
+        _ => "elf-machine-${mach}"
+    }
+}
+
+priv fn pe_machine_name(mach: u64) -> str {
+    match mach {
+        0x014c => "x86"
+        0x8664 => "x86_64"
+        0xaa64 => "aarch64"
+        _ => "pe-machine-${mach}"
+    }
+}
+
+priv fn parse_wasm_sections(data: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let pos: u64 = 8
+    while pos < data.len() {
+        let sec_id = data[pos]
+        pos += 1
+        // Decode unsigned LEB128 section length
+        let sec_len: u64 = 0
+        let shift: u64 = 0
+        while pos < data.len() && shift < 35 {
+            let b = data[pos]
+            pos += 1
+            sec_len = sec_len | ((b & 0x7f).to_u64() << shift)
+            if (b & 0x80) == 0 { break }
+            shift += 7
+        }
+        let name = match sec_id {
+            0 => "custom"
+            1 => "type"
+            2 => "import"
+            3 => "function"
+            4 => "table"
+            5 => "memory"
+            6 => "global"
+            7 => "export"
+            8 => "start"
+            9 => "element"
+            10 => "code"
+            11 => "data"
+            _ => "sec-${sec_id}"
+        }
+        out.push(name)
+        if sec_len > data.len() - pos { break }
+        pos += sec_len
+    }
+    out
+}
+
+priv fn is_mostly_text(data: [u8]) -> bool {
+    if data.is_empty() { return true }
+    let sample = if data.len() > 2048 { 2048 } else { data.len() }
+    let printable: u64 = 0
+    for i in 0..sample {
+        let b = data[i]
+        if b == '\n' || b == '\r' || b == '\t' || (b >= 32 && b <= 126) || b >= 128 {
+            printable += 1
+        }
+    }
+    printable * 100 >= sample * 85
+}
+
+/// Format-aware inspection from raw bytes (never trusts filename extension alone).
+pub fn inspect_bytes(data: [u8]) -> FormatInspection {
+    let sz = data.len()
+    let fp = fingerprint_bytes(data)
+    let ent = compute_entropy_milli(data)
+    let packed = ent >= 7200 && sz >= 1024
+
+    // ELF (\x7fELF)
+    if sz >= 20 && data[0] == 0x7f && data[1] == 'E' && data[2] == 'L' && data[3] == 'F' {
+        let is64 = data[4] == 2
+        let endian = if data[5] == 1 { "LE" } else { "BE" }
+        let mach = u16_le(data, 18)
+        let arch = elf_machine_name(mach)
+        let fmt: BinaryFormat = if is64 { .Elf64 } else { .Elf32 }
+        let name = if is64 { "ELF64" } else { "ELF32" }
+        return FormatInspection {
+            format: fmt,
+            format_name: name,
+            arch,
+            detail: "${name} ${endian} (${arch})",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: packed,
+            fingerprint: fp,
+        }
+    }
+    // PE / Windows EXE/DLL (MZ ... PE\0\0)
+    if sz >= 64 && data[0] == 'M' && data[1] == 'Z' {
+        let pe_off = u32_le(data, 60)
+        if pe_off + 8 < sz && data[pe_off] == 'P' && data[pe_off + 1] == 'E' && data[pe_off + 2] == 0 && data[pe_off + 3] == 0 {
+            let mach = u16_le(data, pe_off + 4)
+            let secs = u16_le(data, pe_off + 6)
+            let arch = pe_machine_name(mach)
+            return FormatInspection {
+                format: .Pe,
+                format_name: "PE/COFF",
+                arch,
+                detail: "Windows PE (${arch}, ${secs} sections)",
+                size_bytes: sz,
+                entropy_milli: ent,
+                packed_suspect: packed,
+                fingerprint: fp,
+            }
+        }
+    }
+    // Mach-O 64-bit / Fat
+    if sz >= 4 {
+        let m0 = u32_le(data, 0)
+        if m0 == 0xfeedfacf || m0 == 0xcffaedfe || m0 == 0xfeedface || m0 == 0xcefaedfe {
+            return FormatInspection {
+                format: .MachO,
+                format_name: "Mach-O",
+                arch: "apple",
+                detail: "Apple Mach-O executable/library",
+                size_bytes: sz,
+                entropy_milli: ent,
+                packed_suspect: packed,
+                fingerprint: fp,
+            }
+        }
+        if m0 == 0xbebafeca || m0 == 0xcafebabe {
+            return FormatInspection {
+                format: .MachOFat,
+                format_name: "Mach-O Fat / Java Class",
+                arch: "multi",
+                detail: "Universal binary or JVM class header",
+                size_bytes: sz,
+                entropy_milli: ent,
+                packed_suspect: packed,
+                fingerprint: fp,
+            }
+        }
+    }
+    // WebAssembly (\0asm)
+    if sz >= 8 && data[0] == 0 && data[1] == 'a' && data[2] == 's' && data[3] == 'm' {
+        let ver = u32_le(data, 4)
+        let secs = parse_wasm_sections(data)
+        return FormatInspection {
+            format: .Wasm,
+            format_name: "WebAssembly",
+            arch: "wasm32",
+            detail: "WASM v${ver} (${secs.len()} sections)",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: packed,
+            fingerprint: fp,
+            wasm_sections: secs,
+        }
+    }
+    // ZIP / APK / JAR / IPA (PK\x03\x04)
+    if sz >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4 {
+        let is_apk = contains_ascii(data, "AndroidManifest.xml") || contains_ascii(data, "classes.dex")
+        if is_apk {
+            return FormatInspection {
+                format: .AndroidApk,
+                format_name: "Android APK",
+                arch: "dalvik/dex",
+                detail: "Android application package (ZIP + DEX/Manifest)",
+                size_bytes: sz,
+                entropy_milli: ent,
+                packed_suspect: false,
+                fingerprint: fp,
+            }
+        }
+        return FormatInspection {
+            format: .ZipArchive,
+            format_name: "ZIP Archive",
+            arch: "archive",
+            detail: "ZIP container (JAR/IPA/DOCX/ZIP)",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: false,
+            fingerprint: fp,
+        }
+    }
+    // SQLite3
+    if sz >= 16 && contains_ascii(data[0..16], "SQLite format 3") {
+        return FormatInspection {
+            format: .SqliteDb,
+            format_name: "SQLite3",
+            arch: "db",
+            detail: "SQLite 3 relational database",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: false,
+            fingerprint: fp,
+        }
+    }
+    // PDF
+    if sz >= 5 && data[0] == '%' && data[1] == 'P' && data[2] == 'D' && data[3] == 'F' {
+        return FormatInspection {
+            format: .PdfDoc,
+            format_name: "PDF",
+            arch: "doc",
+            detail: "PDF document",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: false,
+            fingerprint: fp,
+        }
+    }
+    // Electron ASAR (u32le(4) == 4 followed by JSON header starting with '{"files":')
+    if sz >= 24 && u32_le(data, 0) == 4 && contains_ascii(data[12..24], "{\"files\":") {
+        return FormatInspection {
+            format: .AsarArchive,
+            format_name: "Electron ASAR",
+            arch: "js/electron",
+            detail: "Electron ASAR archive bundle",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: false,
+            fingerprint: fp,
+        }
+    }
+    // PNG / JPEG
+    if (sz >= 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G')
+        || (sz >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff) {
+        return FormatInspection {
+            format: .Image,
+            format_name: "Image",
+            arch: "media",
+            detail: "Raster image (PNG/JPEG)",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: false,
+            fingerprint: fp,
+        }
+    }
+    // GZIP / ZSTD / XZ
+    if (sz >= 2 && data[0] == 0x1f && data[1] == 0x8b)
+        || (sz >= 4 && data[0] == 0x28 && data[1] == 0xb5 && data[2] == 0x2f && data[3] == 0xfd) {
+        return FormatInspection {
+            format: .Compressed,
+            format_name: "Compressed",
+            arch: "archive",
+            detail: "GZIP or ZSTD compressed stream",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: false,
+            fingerprint: fp,
+        }
+    }
+    if is_mostly_text(data) {
+        return FormatInspection {
+            format: .TextOrSource,
+            format_name: "Text/Source",
+            arch: "utf8",
+            detail: "Human-readable text, JSON, or source code",
+            size_bytes: sz,
+            entropy_milli: ent,
+            packed_suspect: false,
+            fingerprint: fp,
+        }
+    }
+    FormatInspection {
+        format: .Unknown,
+        format_name: "Binary",
+        arch: "unknown",
+        detail: "Unrecognized binary blob",
+        size_bytes: sz,
+        entropy_milli: ent,
+        packed_suspect: packed,
+        fingerprint: fp,
+    }
+}
+
+priv fn classify_string(s: str) -> str {
+    let l = std.text.ascii_lower_str(s)
+    if l.starts_with("http://") || l.starts_with("https://") || l.starts_with("ws://") || l.starts_with("wss://") {
+        return "url"
+    }
+    if s.starts_with("sk-") || s.starts_with("ghp_") || s.starts_with("AIza") || l.contains("api_key") {
+        return "secret_suspect"
+    }
+    if s.starts_with("/") && s.len() >= 4 {
+        return "path"
+    }
+    "plain"
+}
+
+/// Extracts printable ASCII strings of length >= `min_len` with offsets and semantic tags.
+pub fn extract_strings(data: [u8], min_len: u64, max_results: u64) -> Vec<ExtractedString> {
+    let min_l = if min_len < 3 { 4 } else { min_len }
+    let cap = if max_results == 0 { 200 } else { max_results }
+    let out: Vec<ExtractedString> = []
+    let buf = std.bytes.Bytes.new()
+    let run_start: u64 = 0
+    for i in 0..data.len() {
+        let b = data[i]
+        if b >= 32 && b <= 126 {
+            if buf.is_empty() { run_start = i }
+            buf.push_byte(b)
+        } else {
+            if buf.len() >= min_l {
+                if (try buf.to_str()) is .Ok(s) {
+                    let clean = s.trim()
+                    if clean.len() >= min_l {
+                        out.push(ExtractedString { offset: run_start, value: clean.clone(), tag: classify_string(clean) })
+                        if out.len() >= cap { return out }
+                    }
+                }
+            }
+            buf.clear()
+        }
+    }
+    if buf.len() >= min_l && out.len() < cap {
+        if (try buf.to_str()) is .Ok(s) {
+            let clean = s.trim()
+            if clean.len() >= min_l {
+                out.push(ExtractedString { offset: run_start, value: clean.clone(), tag: classify_string(clean) })
+            }
+        }
+    }
+    out
+}
+
+test "formats identifies ELF64, WASM sections, APK, and extracts tagged strings" {
+    // Minimal ELF64 x86_64 header
+    let elf: Vec<u8> = [0x7f, 'E', 'L', 'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 62, 0]
+    let r_elf = inspect_bytes(elf.view_of())
+    assert r_elf.format == .Elf64 && r_elf.arch == "x86_64"
+
+    // Minimal WASM with a type section (id=1, len=1, body=0) and export section (id=7, len=1, body=0)
+    let wasm: Vec<u8> = [0, 'a', 's', 'm', 1, 0, 0, 0, 1, 1, 0, 7, 1, 0]
+    let r_wasm = inspect_bytes(wasm.view_of())
+    assert r_wasm.format == .Wasm && r_wasm.wasm_sections.len() == 2
+
+    // String extraction + URL/secret tagging
+    let blob = std.bytes.of_str("\x00https://api.example.com/v1\x00\x01sk-live-secret1234\x00")
+    let strs = extract_strings(blob.view_of(), 4, 20)
+    assert strs.len() == 2
+    assert strs[0].tag == "url"
+    assert strs[1].tag == "secret_suspect"
+}

@@ -1,0 +1,210 @@
+namespace blood_craft_anything.builder
+
+@derive(std.Json, Eq, Show)
+pub struct BuildBloodRequest {
+    pub target_path: str
+    pub out_dir: str
+    pub project_name: str = ""
+    pub run_build: bool = true
+}
+
+@derive(std.Json, Eq, Show)
+pub struct BuildBloodResult {
+    pub ok: bool
+    pub project_name: str
+    pub out_dir: str
+    pub binary_path: str = ""
+    pub check_ok: bool = false
+    pub test_ok: bool = false
+    pub build_ok: bool = false
+    pub build_log: str = ""
+    pub parity_percent: u64 = 0
+}
+
+/// Sanitizes an arbitrary name into a valid Blood package identifier (`[a-z][a-z0-9_]*`).
+pub fn sanitize_pkg_name(raw: str) -> str {
+    let lower = std.text.ascii_lower_str(raw.trim())
+    let out = std.bytes.Bytes.new()
+    for i in 0..lower.len() {
+        let b = lower.byte(i)
+        let is_alpha = b >= 'a' && b <= 'z'
+        let is_digit = b >= '0' && b <= '9'
+        if is_alpha || (is_digit && !out.is_empty()) {
+            out.push_byte(b)
+        } else if !out.is_empty() && b != '_' {
+            out.push_byte('_')
+        }
+        if out.len() >= 40 { break }
+    }
+    let s = out.to_str() ?? "crafted_app"
+    if s.is_empty() { "crafted_app" } else { s }
+}
+
+priv fn escape_blood_str(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '\\' { out.push_str("\\\\") }
+        else if b == '"' { out.push_str("\\\"") }
+        else if b == '$' { out.push_str("$$") }
+        else if b == '\n' || b == '\r' || b == '\t' { out.push_byte(' ') }
+        else if b >= 32 && b <= 126 { out.push_byte(b) }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn find_blood_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("HOME") is .Some(home) {
+        let cand = std.path.join(home, ".blood/bin/blood")
+        let ex = std.sys.Fs.exists(cand) catch { std.sys.IoError { .. } => false }
+        if ex { return cand }
+    }
+    "blood"
+}
+
+priv fn run_blood_step(blood_bin: str, args: Vec<str>, cwd: str) -> (bool, str) needs { std.sys.Process } {
+    let cmd = std.sys.Command {
+        program: blood_bin.clone(),
+        args: args.clone(),
+        cwd: cwd.clone(),
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 120_000_000_000,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) => {
+            let ok = out.status is .Code { code: 0 } && !out.timed_out
+            let txt = if !out.stdout.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() }
+            (ok, txt)
+        }
+        .Err(_) => (false, "blood_spawn_failed")
+    }
+}
+
+/// Study -> Build in Blood -> Check:
+/// Scaffolds a clean, zero-GC Blood reconstruction project from an analyzed target,
+/// writes its clean-room SPEC.md, optionally compiles & tests it with `blood`, and checks parity.
+pub fn scaffold_and_build_blood(
+    req: BuildBloodRequest,
+    inv: blood_craft_anything.evidence.InvestigationState,
+) -> BuildBloodResult needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let out_dir = req.out_dir.trim()
+    if out_dir.is_empty() {
+        return BuildBloodResult { ok: false, project_name: "", out_dir: "", build_log: "out_dir required" }
+    }
+    let tri = blood_craft_anything.analysis.triage_file(req.target_path) catch {
+        std.sys.IoError { .. } => {
+            return BuildBloodResult { ok: false, project_name: "", out_dir, build_log: "failed_reading_target" }
+        }
+    }
+    let raw_name = if req.project_name.trim().is_empty() { "crafted_blood_app" } else { req.project_name.trim() }
+    let pkg = sanitize_pkg_name(raw_name)
+
+    if !(std.sys.Fs.exists(out_dir) catch { std.sys.IoError { .. } => false }) {
+        std.sys.Fs.make_dir_all(out_dir) catch {
+            std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "mkdir_failed" }
+        }
+    }
+
+    let pkg_blood = "Package {\n    name: \"${pkg}\"\n    version: \"0.1.0\"\n    entry: \"${pkg}.main\"\n}\n"
+
+    let feats = std.bytes.Bytes.new()
+    let cap = if tri.sample_strings.len() > 12 { 12 } else { tri.sample_strings.len() }
+    for i in 0..cap {
+        let safe = escape_blood_str(tri.sample_strings[i].value)
+        if !safe.is_empty() {
+            feats.push_str("        \"${safe}\",\n")
+        }
+    }
+    let feat_lines = feats.to_str() ?? ""
+    let src_fmt = escape_blood_str(tri.inspection.format_name)
+    let src_arch = escape_blood_str(tri.inspection.arch)
+    let src_fp = escape_blood_str(tri.inspection.fingerprint)
+
+    let main_blood = "namespace ${pkg}\n\n@derive(std.Json, Eq, Show)\npub struct CraftManifest {\n    pub name: str\n    pub source_format: str\n    pub source_arch: str\n    pub source_fingerprint: str\n    pub observed_features: Vec<str>\n}\n\npub fn manifest() -> CraftManifest {\n    CraftManifest {\n        name: \"${pkg}\",\n        source_format: \"${src_fmt}\",\n        source_arch: \"${src_arch}\",\n        source_fingerprint: \"${src_fp}\",\n        observed_features: [\n${feat_lines}        ],\n    }\n}\n\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let enc = std.json.encode(manifest())\n        std.sys.Stdio.write_out(\"$${enc}\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n        0u8\n    }\n}\n\ntest \"crafted Blood reconstruction manifest is non-empty\" {\n    let m = manifest()\n    assert m.name == \"${pkg}\"\n}\n"
+
+    let spec_out = std.bytes.Bytes.new()
+    spec_out.push_str("# Clean-Room Blood Reconstruction Spec: ${pkg}\n\n")
+    spec_out.push_str("- **Source Target:** `${req.target_path}`\n")
+    spec_out.push_str("- **Observed Format:** ${tri.inspection.format_name} (${tri.inspection.arch}, ${tri.inspection.size_bytes} bytes, entropy ${tri.inspection.entropy_milli}m)\n")
+    spec_out.push_str("- **Fingerprint:** `${tri.inspection.fingerprint}`\n")
+    spec_out.push_str("- **URLs Observed:** ${tri.url_count} | **Secret Suspects:** ${tri.secret_suspect_count}\n\n")
+    spec_out.push_str("## Recorded Investigation Findings (${inv.findings.len()})\n")
+    for f in inv.findings {
+        spec_out.push_str("- [${f.id}] (${f.kind}) ${f.statement}\n")
+    }
+    let spec_md = spec_out.to_str() ?? ""
+
+    let p_pkg = std.path.join(out_dir, "package.blood")
+    let p_main = std.path.join(out_dir, "main.blood")
+    let p_spec = std.path.join(out_dir, "SPEC.md")
+    let b_pkg = std.bytes.of_str(pkg_blood)
+    let b_main = std.bytes.of_str(main_blood)
+    let b_spec = std.bytes.of_str(spec_md)
+    std.sys.Fs.write_atomic(p_pkg, b_pkg.view_of()) catch {
+        std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_package_failed" }
+    }
+    std.sys.Fs.write_atomic(p_main, b_main.view_of()) catch {
+        std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_main_failed" }
+    }
+    std.sys.Fs.write_atomic(p_spec, b_spec.view_of()) catch {
+        std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_spec_failed" }
+    }
+
+    let bin_path = std.path.join(out_dir, pkg)
+    if !req.run_build {
+        return BuildBloodResult {
+            ok: true,
+            project_name: pkg,
+            out_dir,
+            binary_path: bin_path,
+            check_ok: false,
+            test_ok: false,
+            build_ok: false,
+            build_log: "scaffolded_only",
+            parity_percent: 0,
+        }
+    }
+
+    let blood_bin = find_blood_bin()
+    let (chk_ok, chk_log) = run_blood_step(blood_bin, ["check"], out_dir)
+    let (tst_ok, tst_log) = if chk_ok { run_blood_step(blood_bin, ["test"], out_dir) } else { (false, "skipped") }
+    let (bld_ok, bld_log) = if tst_ok { run_blood_step(blood_bin, ["build", "-o", bin_path.clone()], out_dir) } else { (false, "skipped") }
+
+    let parity: u64 = if bld_ok {
+        match (try blood_craft_anything.analysis.rebuild_check(req.target_path, bin_path)) {
+            .Ok(rc) => rc.parity_percent
+            .Err(_) => 0
+        }
+    } else { 0 }
+
+    BuildBloodResult {
+        ok: chk_ok && tst_ok && bld_ok,
+        project_name: pkg,
+        out_dir,
+        binary_path: bin_path,
+        check_ok: chk_ok,
+        test_ok: tst_ok,
+        build_ok: bld_ok,
+        build_log: "check: ${chk_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
+        parity_percent: parity,
+    }
+}
+
+test "builder scaffolds clean-room Blood reconstruction project and sanitizes package names" {
+    assert sanitize_pkg_name("My-Target App! 2.0") == "my_target_app__2_0"
+    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Env.Empty } {
+        std.sys.write_text("/orig_app.bin", "https://api.test/v1\nlogin_flow\n")?
+        let inv = blood_craft_anything.evidence.default_state()
+        let res = scaffold_and_build_blood(BuildBloodRequest {
+            target_path: "/orig_app.bin",
+            out_dir: "/crafted-out",
+            project_name: "demo_rebuild",
+            run_build: false,
+        }, inv)
+        assert res.ok
+        assert std.sys.Fs.exists("/crafted-out/package.blood")?
+        assert std.sys.Fs.exists("/crafted-out/main.blood")?
+        assert std.sys.Fs.exists("/crafted-out/SPEC.md")?
+    }
+}
