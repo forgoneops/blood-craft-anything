@@ -1,22 +1,25 @@
 namespace blood_craft_anything.ui_html
 
-/// Embedded Blood Craft Anything Workbench UI.
-/// Apple HIG clarity & deference + 45-degree cut corners + XSS-safe DOM rendering.
+/// Embedded Blood Craft Anything Workbench UI (v2.2.0).
+/// Apple HIG Clarity & Deference + blood-lang.org obsidian/crimson palette + 45-degree chamfered geometry.
+/// Zero innerHTML, full keyboard navigation (Cmd/Ctrl+K Command Palette, Ctrl+1..5 tabs), prefers-reduced-motion safe.
 pub fn index_html() -> str {
     r#"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blood Craft Anything</title>
+<title>Blood Craft Anything — Workbench</title>
 <style>
 :root {
   color-scheme: dark;
   --bg: #090909;
+  --sidebar: #0B0B0B;
   --panel: #111111;
+  --elevated: #171516;
   --recessed: #0C0C0C;
   --ink: #EDECE7;
-  --mut: #A3A09B;
+  --mut: #9E9B95;
   --dim: #66635E;
   --accent: #DC1F3A;
   --accent-hi: #FF4157;
@@ -24,137 +27,288 @@ pub fn index_html() -> str {
   --blush: #FFDDD4;
   --ok: #6FD18E;
   --danger: #FF4057;
-  --rim: rgba(237, 236, 231, 0.14);
-  --rim-red: rgba(220, 31, 58, 0.42);
+  --rim: rgba(237, 236, 231, 0.12);
+  --rim-hi: rgba(237, 236, 231, 0.24);
+  --rim-red: rgba(220, 31, 58, 0.50);
   --cut-xs: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 5px 100%, 0 calc(100% - 5px));
   --cut-sm: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
-  --cut-lg: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 13px 100%, 0 calc(100% - 13px));
-  --mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "IBM Plex Sans", system-ui, sans-serif;
+  --cut-lg: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  --mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "IBM Plex Sans", system-ui, sans-serif;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 * { box-sizing: border-box; border-radius: 0 !important; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 13.5px; line-height: 1.55; background-image: radial-gradient(circle at 88% 8%, rgba(220, 31, 58, 0.10), transparent 36%), linear-gradient(rgba(237, 236, 231, 0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(237, 236, 231, 0.025) 1px, transparent 1px); background-size: 100% 100%, 36px 36px, 36px 36px; }
-.shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
-.sidebar { background: #0B0B0B; border-right: 1px solid var(--rim); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
-.brand { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; margin-bottom: 10px; border-bottom: 1px solid var(--rim); }
-.mark { width: 30px; height: 30px; background: var(--accent); color: var(--ink); display: grid; place-items: center; font-family: var(--mono); font-weight: 800; letter-spacing: 0.04em; clip-path: var(--cut-xs); filter: url(#bs-ink); }
-.brand-t { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--ink); }
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(circle at 88% 6%, rgba(220, 31, 58, 0.11), transparent 34%),
+    linear-gradient(rgba(237, 236, 231, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(237, 236, 231, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.shell { display: grid; grid-template-columns: 256px 1fr; min-height: 100vh; }
+.sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--rim);
+  padding: 22px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.brand { display: flex; align-items: center; gap: 11px; padding: 0 4px 16px; margin-bottom: 10px; border-bottom: 1px solid var(--rim); }
+.mark {
+  width: 32px; height: 32px;
+  background: linear-gradient(145deg, var(--accent-hi), var(--accent) 55%, var(--crimson-deep));
+  color: var(--ink);
+  display: grid; place-items: center;
+  font-family: var(--mono); font-size: 12px; font-weight: 800; letter-spacing: 0.05em;
+  clip-path: var(--cut-xs);
+  filter: url(#bs-ink);
+}
+.brand-t { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.13em; color: var(--ink); }
 .brand-s { font-size: 11px; color: var(--blush); opacity: 0.72; display: block; font-family: var(--mono); }
-.nav { background: transparent; border: none; color: var(--mut); text-align: left; padding: 9px 11px; min-height: 36px; cursor: pointer; font: inherit; font-weight: 500; clip-path: var(--cut-sm); transition: background 120ms ease, color 120ms ease; }
-.nav:hover { color: var(--ink); background: rgba(220, 31, 58, 0.10); }
-.nav.active { color: var(--ink); background: rgba(220, 31, 58, 0.22); font-weight: 600; border-left: 2px solid var(--accent-hi); }
-.stage { padding: 26px 32px 54px; max-width: 1380px; width: 100%; margin: 0 auto; }
-.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
-.topbar h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.02em; }
-.card { background: var(--panel); border: 1px solid var(--rim); padding: 18px 20px; margin-bottom: 16px; clip-path: var(--cut-lg); }
-.card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--rim); }
-.card h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.cmd-trigger {
+  display: flex; justify-content: space-between; align-items: center;
+  background: var(--recessed); border: 1px solid var(--rim); color: var(--mut);
+  padding: 8px 11px; margin-bottom: 12px; min-height: 36px; cursor: pointer;
+  font: inherit; font-size: 12px; clip-path: var(--cut-sm);
+  transition: border-color 150ms var(--ease), color 150ms var(--ease);
+}
+.cmd-trigger:hover { border-color: var(--rim-red); color: var(--ink); }
+.kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border: 1px solid var(--rim); color: var(--dim); }
+.nav {
+  display: flex; align-items: center; justify-content: space-between;
+  background: transparent; border: none; color: var(--mut);
+  text-align: left; padding: 9px 11px; min-height: 38px; cursor: pointer;
+  font: inherit; font-weight: 500; clip-path: var(--cut-sm);
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.nav:hover { color: var(--ink); background: rgba(237, 236, 231, 0.04); }
+.nav.active { color: var(--ink); background: rgba(220, 31, 58, 0.18); font-weight: 600; border-left: 2px solid var(--accent-hi); }
+.nav-num { font-family: var(--mono); font-size: 10.5px; color: var(--dim); margin-right: 8px; }
+.nav.active .nav-num { color: var(--blush); }
+.sidebar-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--rim); }
+.mode-pill {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--blush);
+  padding: 6px 9px; background: var(--recessed); border: 1px solid var(--rim); clip-path: var(--cut-xs);
+}
+.dot { width: 7px; height: 7px; background: var(--ok); display: inline-block; }
+.dot.deep { background: var(--accent-hi); }
+
+.stage { padding: 28px 36px 64px; max-width: 1320px; width: 100%; margin: 0 auto; }
+.topbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
+.eyebrow { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-hi); margin-bottom: 3px; }
+.topbar h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+.stat {
+  background: var(--panel); border: 1px solid var(--rim);
+  box-shadow: inset 0 1px 0 rgba(237, 236, 231, 0.05);
+  padding: 13px 16px; clip-path: var(--cut-sm);
+}
+.stat-k { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mut); }
+.stat-v { font-family: var(--mono); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; color: var(--ink); }
+
+.card {
+  background: var(--panel); border: 1px solid var(--rim);
+  box-shadow: inset 0 1px 0 rgba(237, 236, 231, 0.06);
+  padding: 20px 22px; margin-bottom: 18px; clip-path: var(--cut-lg);
+}
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--rim); }
+.card h2 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.cols-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-input, textarea, select { background: var(--recessed); border: 1px solid var(--rim); color: var(--ink); padding: 7px 11px; min-height: 36px; font: inherit; clip-path: var(--cut-xs); }
-input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent-hi); }
-textarea { width: 100%; min-height: 80px; }
-button.primary { background: var(--accent); color: var(--ink); border: 1px solid var(--accent-hi); padding: 7px 15px; min-height: 36px; font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; clip-path: var(--cut-sm); transition: background 120ms ease; }
-button.primary:hover { background: var(--accent-hi); }
-button.ghost { background: var(--recessed); color: var(--mut); border: 1px solid var(--rim); padding: 7px 13px; min-height: 36px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; clip-path: var(--cut-sm); transition: border-color 120ms ease, color 120ms ease; }
-button.ghost:hover { border-color: var(--accent-hi); color: var(--blush); }
-.item { background: var(--recessed); border: 1px solid var(--rim); padding: 11px 13px; margin-top: 8px; clip-path: var(--cut-sm); }
+.cols-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+
+.segbar { display: inline-flex; gap: 2px; background: var(--recessed); border: 1px solid var(--rim); padding: 3px; margin: 12px 0 10px; clip-path: var(--cut-sm); }
+.seg {
+  background: transparent; border: none; color: var(--mut);
+  padding: 6px 12px; min-height: 30px; cursor: pointer;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase;
+  clip-path: var(--cut-xs); transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.seg:hover { color: var(--ink); }
+.seg.active { background: rgba(220, 31, 58, 0.24); color: var(--blush); border: 1px solid var(--rim-red); }
+
+input, textarea, select {
+  background: var(--recessed); border: 1px solid var(--rim); color: var(--ink);
+  padding: 8px 12px; min-height: 38px; font: inherit; clip-path: var(--cut-xs);
+  transition: border-color 140ms var(--ease);
+}
+input:focus, textarea:focus, select:focus { border-color: var(--accent-hi); }
+button.primary {
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  color: var(--ink); border: 1px solid var(--accent-hi);
+  padding: 8px 16px; min-height: 38px;
+  font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  cursor: pointer; clip-path: var(--cut-sm);
+  transition: filter 140ms var(--ease), transform 120ms var(--ease);
+}
+button.primary:hover { filter: brightness(1.09); }
+button.primary:active { transform: translateY(1px); }
+button.ghost {
+  background: var(--recessed); color: var(--mut); border: 1px solid var(--rim);
+  padding: 7px 12px; min-height: 36px;
+  font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+  cursor: pointer; clip-path: var(--cut-sm);
+  transition: border-color 140ms var(--ease), color 140ms var(--ease), background 140ms var(--ease);
+}
+button.ghost:hover { border-color: var(--rim-red); color: var(--blush); background: rgba(220, 31, 58, 0.08); }
+
+.output-shell {
+  margin-top: 14px; background: var(--recessed); border: 1px solid var(--rim);
+  clip-path: var(--cut-sm);
+}
+.output-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 12px; border-bottom: 1px solid var(--rim); font-family: var(--mono); font-size: 11px; color: var(--mut);
+}
+.output-body { padding: 12px 14px; max-height: 360px; overflow: auto; margin: 0; color: var(--ink); }
+.item { background: var(--recessed); border: 1px solid var(--rim); padding: 12px 14px; margin-top: 8px; clip-path: var(--cut-sm); }
 .mono { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
 .muted { color: var(--mut); font-size: 12px; }
-.stamp { display: inline-block; padding: 2px 7px; border: 1px solid var(--rim-red); color: var(--blush); background: rgba(128, 3, 31, 0.35); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; clip-path: var(--cut-xs); }
 .pane { display: none; }
 .pane.active { display: block; }
-@media (max-width: 900px) { .shell { grid-template-columns: 1fr; } .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; } .cols-2 { grid-template-columns: 1fr; } }
+
+/* Command Palette (Cmd+K / Ctrl+K) */
+.palette-backdrop {
+  position: fixed; inset: 0; background: rgba(5, 5, 5, 0.78); backdrop-filter: blur(6px);
+  display: none; place-items: start center; padding-top: 12vh; z-index: 90;
+}
+.palette-backdrop.open { display: grid; }
+.palette {
+  width: min(620px, 92vw); background: var(--elevated); border: 1px solid var(--rim-hi);
+  clip-path: var(--cut-lg); padding: 14px;
+}
+.palette-list { max-height: 340px; overflow: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.palette-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 9px 11px; background: var(--recessed); border: 1px solid transparent;
+  color: var(--ink); cursor: pointer; text-align: left; font: inherit; clip-path: var(--cut-xs);
+}
+.palette-row.sel, .palette-row:hover { border-color: var(--rim-red); background: rgba(220, 31, 58, 0.16); }
+
+.toast {
+  position: fixed; right: 24px; bottom: 24px; z-index: 95;
+  background: var(--elevated); border: 1px solid var(--rim-red); color: var(--blush);
+  padding: 10px 15px; font-family: var(--mono); font-size: 11.5px; clip-path: var(--cut-sm);
+  opacity: 0; transform: translateY(8px); pointer-events: none;
+  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 960px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .sidebar-foot { margin-top: 0; border-top: none; padding-top: 0; margin-left: auto; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .cols-2 { grid-template-columns: 1fr; }
+  .stage { padding: 18px 16px 48px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bs-ink" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+
 <div class="shell">
-  <aside class="sidebar">
-    <div class="brand"><div class="mark">BC</div><div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v2.1</span></div></div>
-    <button class="nav active" data-tab="study">01 Study &amp; Triage</button>
-    <button class="nav" data-tab="inv">02 Investigation</button>
-    <button class="nav" data-tab="build">03 Build in Blood</button>
-    <button class="nav" data-tab="cmp">04 Compare &amp; Rebuild</button>
-    <button class="nav" data-tab="tools">05 Toolsets &amp; MCP</button>
-    <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--rim)">
-      <div class="muted mono" id="modeBadge">MODE: CLEAN ROOM</div>
-      <button class="ghost" id="btnToggleDeep" style="width:100%;margin-top:8px">ENABLE DEEP MODE</button>
+  <aside class="sidebar" aria-label="Workbench navigation">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">BC</div>
+      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v2.2</span></div>
+    </div>
+    <button class="cmd-trigger" id="btnOpenPalette" type="button" aria-label="Open Command Palette">
+      <span>Command Palette…</span><span class="kbd">⌘K</span>
+    </button>
+    <button class="nav active" data-tab="study" type="button"><span><span class="nav-num">01</span>Study &amp; Triage</span></button>
+    <button class="nav" data-tab="inv" type="button"><span><span class="nav-num">02</span>Investigation</span></button>
+    <button class="nav" data-tab="build" type="button"><span><span class="nav-num">03</span>Build in Blood</span></button>
+    <button class="nav" data-tab="cmp" type="button"><span><span class="nav-num">04</span>Compare &amp; Oracle</span></button>
+    <button class="nav" data-tab="tools" type="button"><span><span class="nav-num">05</span>Toolsets &amp; MCP</span></button>
+    <div class="sidebar-foot">
+      <div class="mode-pill"><span class="dot" id="modeDot"></span><span id="modeBadge">MODE: CLEAN ROOM</span></div>
+      <button class="ghost" id="btnToggleDeep" type="button" style="width:100%;margin-top:8px">ENABLE DEEP MODE</button>
     </div>
   </aside>
+
   <main class="stage">
     <div class="topbar">
-      <h1 id="viewTitle">Study &amp; Triage</h1>
-      <div class="row">
-        <button class="ghost" id="btnExportReport">EXPORT MD</button>
-        <button class="ghost" id="btnExportSarif">EXPORT SARIF</button>
+      <div>
+        <div class="eyebrow">BLOOD NATIVE · ZERO GC · ZERO UNSAFE</div>
+        <h1 id="viewTitle">Study &amp; Triage</h1>
       </div>
+      <div class="row">
+        <button class="ghost" id="btnExportReport" type="button">EXPORT MD</button>
+        <button class="ghost" id="btnExportSarif" type="button">EXPORT SARIF</button>
+      </div>
+    </div>
+
+    <div class="stats" aria-label="Investigation metrics">
+      <div class="stat"><div class="stat-k">Targets</div><div class="stat-v" id="statTargets">0</div></div>
+      <div class="stat"><div class="stat-k">Evidence</div><div class="stat-v" id="statEvidence">0</div></div>
+      <div class="stat"><div class="stat-k">Cited Findings</div><div class="stat-v" id="statFindings">0</div></div>
+      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">60</div></div>
     </div>
 
     <section class="pane active" id="pane-study">
       <div class="card">
-        <div class="card-head"><h2>Format-Aware Target Triage</h2><span class="muted">ELF · PE · Mach-O · WASM · APK · ASAR · SQLite · PCAP · Java · .NET</span></div>
-        <div class="row">
-          <input id="triagePath" placeholder="/path/to/binary_or_package" style="flex:1">
-          <button class="primary" id="btnTriage">TRIAGE</button>
-          <button class="ghost" id="btnElfSec">ELF</button>
-          <button class="ghost" id="btnPeSec">PE</button>
-          <button class="ghost" id="btnMacho">MACH-O</button>
-          <button class="ghost" id="btnDex">DEX</button>
-          <button class="ghost" id="btnX86">X86</button>
-          <button class="ghost" id="btnArm64">ARM64</button>
-          <button class="ghost" id="btnHex">HEXDUMP</button>
-          <button class="ghost" id="btnSymbols">SYMBOLS</button>
-          <button class="ghost" id="btnZip">ZIP/APK</button>
-          <button class="ghost" id="btnAsar">ASAR</button>
-          <button class="ghost" id="btnSqlite">SQLITE</button>
-          <button class="ghost" id="btnJsScan">JS/IPC</button>
-          <button class="ghost" id="btnPcap">PCAP</button>
-          <button class="ghost" id="btnCarve">CARVE</button>
-          <button class="ghost" id="btnWasm">WASM</button>
-          <button class="ghost" id="btnJava">JAVA</button>
-          <button class="ghost" id="btnDotnet">.NET</button>
-          <button class="ghost" id="btnReaproof">REAPROOF</button>
-          <button class="ghost" id="btnChecksec">CHECKSEC</button>
-          <button class="ghost" id="btnRuntime">RUNTIME</button>
-          <button class="ghost" id="btnAiModel">AI MODEL</button>
-          <button class="ghost" id="btnGameArc">GAME</button>
-          <button class="ghost" id="btnPyc">PYC</button>
-          <button class="ghost" id="btnSmap">SMAP</button>
-          <button class="ghost" id="btnBplist">BPLIST</button>
-          <button class="ghost" id="btnCerts">CERTS</button>
-          <button class="ghost" id="btnYara">YARA</button>
-          <button class="ghost" id="btnSbom">SBOM</button>
-          <button class="ghost" id="btnHeatmap">HEATMAP</button>
-          <button class="ghost" id="btnTaste">TASTE</button>
-          <button class="ghost" id="btnGraph">GRAPH</button>
-          <button class="ghost" id="btnIocs">IOCs</button>
+        <div class="card-head">
+          <h2>Format-Aware Target Inspection</h2>
+          <span class="muted mono">60 tools · 19 toolsets · 100% pure-Blood static parsers</span>
         </div>
-        <div id="triageOut" class="mono muted" style="margin-top:12px"></div>
+        <div class="row">
+          <input id="triagePath" placeholder="/path/to/binary, .apk, .gguf, .pcap, .asar, or firmware" style="flex:1" aria-label="Target file path">
+          <button class="primary" id="btnTriage" type="button">TRIAGE TARGET</button>
+        </div>
+        <div class="segbar" role="tablist" aria-label="Inspection categories">
+          <button class="seg active" data-cat="native" type="button">Native</button>
+          <button class="seg" data-cat="managed" type="button">Managed &amp; AI</button>
+          <button class="seg" data-cat="archives" type="button">Archives &amp; Net</button>
+          <button class="seg" data-cat="security" type="button">Security &amp; Intel</button>
+        </div>
+        <div class="row" id="catActions"></div>
+        <div class="output-shell">
+          <div class="output-bar">
+            <span id="triageStatus">READY · Press ⌘K to search any of the 60 tools</span>
+            <button class="ghost" id="btnCopyOut" type="button" style="min-height:26px;padding:3px 9px;font-size:10px">COPY JSON</button>
+          </div>
+          <pre id="triageOut" class="mono output-body">No inspection run yet.</pre>
+        </div>
       </div>
+
       <div class="card">
         <div class="card-head"><h2>Paged String &amp; Feature Search</h2><span class="muted">Reports explicit byte coverage</span></div>
         <div class="row">
-          <input id="strPath" placeholder="/path/to/file" style="flex:1">
-          <input id="strQuery" placeholder="query or tag (url, secret_suspect)" style="width:220px">
-          <button class="primary" id="btnStrSearch">SEARCH</button>
+          <input id="strPath" placeholder="/path/to/file" style="flex:1" aria-label="Search file path">
+          <input id="strQuery" placeholder="query or tag (url, secret_suspect)" style="width:240px" aria-label="Search query">
+          <button class="primary" id="btnStrSearch" type="button">SEARCH</button>
         </div>
-        <div id="strOut" class="mono muted" style="margin-top:12px"></div>
+        <pre id="strOut" class="mono muted" style="margin-top:12px"></pre>
       </div>
     </section>
 
     <section class="pane" id="pane-inv">
       <div class="cols-2">
         <div class="card">
-          <div class="card-head"><h2>Evidence Ledger</h2></div>
+          <div class="card-head"><h2>Evidence Ledger</h2><span class="muted mono">Observed · Derived · Inferred</span></div>
           <div id="evList"></div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Evidence-Backed Findings</h2></div>
-          <div class="row" style="margin-bottom:8px">
-            <input id="findStmt" placeholder="finding statement" style="flex:1">
-            <input id="findEv" placeholder="ev-2" style="width:90px">
-            <button class="primary" id="btnAddFind">RECORD</button>
+          <div class="card-head"><h2>Cited Findings</h2><span class="muted mono">Requires valid ev-* id</span></div>
+          <div class="row" style="margin-bottom:10px">
+            <input id="findStmt" placeholder="finding statement" style="flex:1" aria-label="Finding statement">
+            <input id="findEv" placeholder="ev-2" style="width:92px" aria-label="Evidence ID">
+            <button class="primary" id="btnAddFind" type="button">RECORD</button>
           </div>
           <div id="findList"></div>
         </div>
@@ -163,29 +317,29 @@ button.ghost:hover { border-color: var(--accent-hi); color: var(--blush); }
 
     <section class="pane" id="pane-build">
       <div class="card">
-        <div class="card-head"><h2>Build Reconstruction in Blood</h2><span class="muted">Scaffolds package.blood + main.blood + SPEC.md, runs blood check/test/build</span></div>
+        <div class="card-head"><h2>Build Reconstruction in Blood v2</h2><span class="muted">Multi-module project · blood check/lint/test/build · reaproof</span></div>
         <div class="row">
-          <input id="bldTarget" placeholder="/path/to/studied/target" style="flex:1">
-          <input id="bldOut" placeholder="/path/to/output/blood-project" style="flex:1">
-          <input id="bldName" placeholder="project_name" style="width:140px">
-          <select id="bldAgent"><option value="">Scaffold Only</option><option value="grok">Agent: Grok</option><option value="claude">Agent: Claude</option><option value="codex">Agent: Codex</option></select>
-          <button class="primary" id="btnBuildBlood">BUILD IN BLOOD</button>
+          <input id="bldTarget" placeholder="/path/to/studied/target" style="flex:1" aria-label="Studied target">
+          <input id="bldOut" placeholder="/path/to/output/blood-project" style="flex:1" aria-label="Output directory">
+          <input id="bldName" placeholder="project_name" style="width:150px" aria-label="Project name">
+          <select id="bldAgent" aria-label="Optional coding agent"><option value="">Scaffold + Build</option><option value="grok">Agent: Grok</option><option value="claude">Agent: Claude</option><option value="codex">Agent: Codex</option></select>
+          <button class="primary" id="btnBuildBlood" type="button">BUILD IN BLOOD</button>
         </div>
-        <div id="bldOutLog" class="mono muted" style="margin-top:12px"></div>
+        <pre id="bldOutLog" class="mono muted" style="margin-top:12px"></pre>
       </div>
     </section>
 
     <section class="pane" id="pane-cmp">
       <div class="card">
-        <div class="card-head"><h2>Compare &amp; Rebuild Check</h2></div>
+        <div class="card-head"><h2>Compare, Oracle Diff &amp; Rebuild Check</h2><span class="muted">Parity &amp; runtime behavior verification</span></div>
         <div class="row">
-          <input id="cmpLeft" placeholder="original target path" style="flex:1">
-          <input id="cmpRight" placeholder="rebuilt / v2 target path" style="flex:1">
-          <button class="ghost" id="btnCompare">COMPARE</button>
-          <button class="ghost" id="btnOracle">ORACLE DIFF</button>
-          <button class="primary" id="btnRebuildCheck">REBUILD CHECK</button>
+          <input id="cmpLeft" placeholder="original target path" style="flex:1" aria-label="Original target">
+          <input id="cmpRight" placeholder="rebuilt / v2 target path" style="flex:1" aria-label="Rebuilt target">
+          <button class="ghost" id="btnCompare" type="button">COMPARE</button>
+          <button class="ghost" id="btnOracle" type="button">ORACLE DIFF</button>
+          <button class="primary" id="btnRebuildCheck" type="button">REBUILD CHECK</button>
         </div>
-        <div id="cmpOut" class="mono muted" style="margin-top:12px"></div>
+        <pre id="cmpOut" class="mono muted" style="margin-top:12px"></pre>
       </div>
     </section>
 
@@ -202,14 +356,58 @@ button.ghost:hover { border-color: var(--accent-hi); color: var(--blush); }
 }</pre>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Registered Toolsets</h2></div>
+        <div class="card-head"><h2>Registered Toolsets (19)</h2></div>
         <div id="tsList"></div>
       </div>
     </section>
   </main>
 </div>
+
+<div class="palette-backdrop" id="paletteWrap" role="dialog" aria-modal="true" aria-label="Command Palette">
+  <div class="palette">
+    <input id="paletteInput" placeholder="Type a tool or tab (checksec, yara, sbom, gguf, pcap, build…)" style="width:100%" aria-label="Filter commands">
+    <div class="palette-list" id="paletteList"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script>
+const CATEGORIES = {
+  native: [
+    ['ELF64', 'native_elf_sections'], ['PE32+', 'native_pe_sections'], ['MACH-O', 'native_macho_inspect'],
+    ['X86_64', 'native_x86_prologues'], ['ARM64', 'native_arm64_prologues'], ['SYMBOLS', 'native_symbols'],
+    ['HEXDUMP', 'native_hex_dump'], ['GRAPH', 'binary_graph'], ['HEATMAP', 'entropy_heatmap']
+  ],
+  managed: [
+    ['RUNTIME', 'runtime_fingerprint'], ['AI MODEL', 'ai_model_inspect'], ['GAME ARC', 'game_archive_inspect'],
+    ['DEX', 'mobile_dex_inspect'], ['JAVA', 'jvm_class_inspect'], ['.NET CLR', 'dotnet_clr_inspect'],
+    ['PYC', 'pyc_inspect'], ['WASM', 'wasm_deep_inspect'], ['BPLIST', 'bplist_inspect']
+  ],
+  archives: [
+    ['ZIP/APK', 'archive_zip_list'], ['ASAR', 'archive_asar_show'], ['SQLITE', 'database_sqlite_inspect'],
+    ['JS/IPC', 'js_bundle_scan'], ['SOURCEMAP', 'sourcemap_inspect'], ['PCAP', 'network_pcap_inspect'],
+    ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste']
+  ],
+  security: [
+    ['CHECKSEC', 'binary_checksec'], ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'],
+    ['REAPROOF', 'reaproof_audit'], ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract']
+  ]
+};
 let deepMode = false;
+let activeCat = 'native';
+let paletteIdx = 0;
+let paletteItems = [];
+
+function notify(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function prettyJson(s) {
+  try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; }
+}
 async function api(path, body) {
   const r = await fetch(path, body !== undefined ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
   return r.json();
@@ -224,16 +422,98 @@ function activateTab(tab) {
   document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
   b.classList.add('active');
   document.getElementById('pane-' + tab).classList.add('active');
-  document.getElementById('viewTitle').textContent = b.textContent.replace(/^\d+\s+/, '');
+  document.getElementById('viewTitle').textContent = b.textContent.replace(/^\d+/, '').trim();
 }
 document.querySelectorAll('.nav').forEach(b => { b.onclick = () => activateTab(b.dataset.tab); });
+
+async function runStudyTool(toolId, label) {
+  const p = document.getElementById('triagePath').value.trim();
+  if (!p) { notify('Enter a target path first'); return; }
+  document.getElementById('triageStatus').textContent = `RUNNING ${toolId}…`;
+  const r = await callTool(toolId, { path: p });
+  document.getElementById('triageStatus').textContent = r.ok ? `OK · ${toolId}${r.evidence_id ? ' (' + r.evidence_id + ')' : ''}` : `BLOCKED · ${r.error_code || 'error'}`;
+  document.getElementById('triageOut').textContent = prettyJson(r.payload_json);
+  notify(r.ok ? `${label} complete` : `${label}: ${r.error_code || 'error'}`);
+  refresh();
+}
+function renderCategory(cat) {
+  activeCat = cat;
+  document.querySelectorAll('.seg').forEach(s => s.classList.toggle('active', s.dataset.cat === cat));
+  const box = document.getElementById('catActions');
+  box.replaceChildren();
+  for (const [label, toolId] of CATEGORIES[cat]) {
+    const b = document.createElement('button');
+    b.className = 'ghost';
+    b.type = 'button';
+    b.textContent = label;
+    b.dataset.tool = toolId;
+    b.onclick = () => runStudyTool(toolId, label);
+    box.appendChild(b);
+  }
+}
+document.querySelectorAll('.seg').forEach(s => { s.onclick = () => renderCategory(s.dataset.cat); });
+renderCategory('native');
+
+// Command Palette
+function allCommands() {
+  const cmds = [
+    { label: 'Tab: Study & Triage', meta: 'Ctrl+1', run: () => activateTab('study') },
+    { label: 'Tab: Investigation Ledger', meta: 'Ctrl+2', run: () => activateTab('inv') },
+    { label: 'Tab: Build in Blood', meta: 'Ctrl+3', run: () => activateTab('build') },
+    { label: 'Tab: Compare & Oracle', meta: 'Ctrl+4', run: () => activateTab('cmp') },
+    { label: 'Tab: Toolsets & MCP', meta: 'Ctrl+5', run: () => activateTab('tools') },
+    { label: 'Toggle Clean Room / Deep Mode', meta: 'Policy', run: async () => { await api('/api/settings/deep', { deep_mode: !deepMode }); refresh(); } },
+    { label: 'Export Markdown Report', meta: 'GET /api/report', run: () => window.open('/api/report', '_blank') },
+    { label: 'Export SARIF 2.1.0 Report', meta: 'GET /api/report.sarif', run: () => window.open('/api/report.sarif', '_blank') }
+  ];
+  for (const [cat, list] of Object.entries(CATEGORIES)) {
+    for (const [label, toolId] of list) {
+      cmds.push({ label: `Run ${label}`, meta: `${cat} · ${toolId}`, run: () => { activateTab('study'); renderCategory(cat); runStudyTool(toolId, label); } });
+    }
+  }
+  return cmds;
+}
+function renderPalette(q) {
+  const needle = (q || '').trim().toLowerCase();
+  paletteItems = allCommands().filter(c => !needle || c.label.toLowerCase().includes(needle) || c.meta.toLowerCase().includes(needle));
+  paletteIdx = Math.min(paletteIdx, Math.max(0, paletteItems.length - 1));
+  const list = document.getElementById('paletteList');
+  list.replaceChildren();
+  paletteItems.forEach((c, idx) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'palette-row' + (idx === paletteIdx ? ' sel' : '');
+    const l = document.createElement('span'); l.textContent = c.label;
+    const m = document.createElement('span'); m.className = 'muted mono'; m.textContent = c.meta;
+    row.append(l, m);
+    row.onclick = () => { closePalette(); c.run(); };
+    list.appendChild(row);
+  });
+}
+function openPalette() {
+  document.getElementById('paletteWrap').classList.add('open');
+  const inp = document.getElementById('paletteInput');
+  inp.value = ''; paletteIdx = 0; renderPalette(''); inp.focus();
+}
+function closePalette() { document.getElementById('paletteWrap').classList.remove('open'); }
+document.getElementById('btnOpenPalette').onclick = openPalette;
+document.getElementById('paletteWrap').onclick = e => { if (e.target.id === 'paletteWrap') closePalette(); };
+document.getElementById('paletteInput').oninput = e => { paletteIdx = 0; renderPalette(e.target.value); };
 document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
+  if (document.getElementById('paletteWrap').classList.contains('open')) {
+    if (e.key === 'Escape') { closePalette(); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); paletteIdx = Math.min(paletteIdx + 1, Math.max(0, paletteItems.length - 1)); renderPalette(document.getElementById('paletteInput').value); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); paletteIdx = Math.max(0, paletteIdx - 1); renderPalette(document.getElementById('paletteInput').value); return; }
+    if (e.key === 'Enter' && paletteItems[paletteIdx]) { e.preventDefault(); const fn = paletteItems[paletteIdx].run; closePalette(); fn(); return; }
+  }
   if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '5') {
     const tabs = ['study', 'inv', 'build', 'cmp', 'tools'];
     e.preventDefault();
     activateTab(tabs[Number(e.key) - 1]);
   }
 });
+
 function mkItem(title, meta, body) {
   const d = document.createElement('div'); d.className = 'item';
   const h = document.createElement('div'); h.className = 'row'; h.style.justifyContent = 'space-between';
@@ -248,7 +528,14 @@ async function refresh() {
   if (!st.ok) return;
   deepMode = !!st.deep_mode;
   document.getElementById('modeBadge').textContent = deepMode ? 'MODE: DEEP' : 'MODE: CLEAN ROOM';
+  document.getElementById('modeDot').classList.toggle('deep', deepMode);
   document.getElementById('btnToggleDeep').textContent = deepMode ? 'SWITCH TO CLEAN ROOM' : 'ENABLE DEEP MODE';
+  document.getElementById('statTargets').textContent = String(st.investigation.targets.length);
+  document.getElementById('statEvidence').textContent = String(st.investigation.evidence.length);
+  document.getElementById('statFindings').textContent = String(st.investigation.findings.length);
+  const totalTools = st.toolsets.reduce((acc, ts) => acc + (ts.enabled ? ts.tool_count : 0), 0);
+  document.getElementById('statTools').textContent = String(totalTools);
+
   const evl = document.getElementById('evList'); evl.replaceChildren();
   for (const e of [...st.investigation.evidence].reverse()) evl.appendChild(mkItem(`${e.id} [${e.kind}]`, e.source_tool, `${e.summary} (coverage: ${e.coverage})`));
   const fl = document.getElementById('findList'); fl.replaceChildren();
@@ -257,34 +544,30 @@ async function refresh() {
   for (const ts of st.toolsets) {
     const it = mkItem(ts.name.toUpperCase(), `${ts.tool_count} tools · ${ts.enabled ? 'ENABLED' : 'OFF'}`, ts.description);
     if (!ts.enabled) {
-      const b = document.createElement('button'); b.className = 'ghost'; b.style.marginTop = '8px'; b.textContent = 'ENABLE';
+      const b = document.createElement('button'); b.className = 'ghost'; b.type = 'button'; b.style.marginTop = '8px'; b.textContent = 'ENABLE';
       b.onclick = async () => { await callTool('enable_toolset', { name: ts.name }); refresh(); };
       it.appendChild(b);
     }
     tsl.appendChild(it);
   }
 }
-document.getElementById('btnToggleDeep').onclick = async () => { await api('/api/settings/deep', { deep_mode: !deepMode }); refresh(); };
+
+document.getElementById('btnToggleDeep').onclick = async () => { await api('/api/settings/deep', { deep_mode: !deepMode }); notify(!deepMode ? 'Deep mode enabled' : 'Clean Room active'); refresh(); };
 document.getElementById('btnExportReport').onclick = () => window.open('/api/report', '_blank');
 document.getElementById('btnExportSarif').onclick = () => window.open('/api/report.sarif', '_blank');
-document.getElementById('btnTriage').onclick = async () => {
-  const r = await callTool('core_target_open', { path: document.getElementById('triagePath').value.trim() });
-  document.getElementById('triageOut').textContent = r.payload_json; refresh();
+document.getElementById('btnTriage').onclick = () => runStudyTool('core_target_open', 'Triage');
+document.getElementById('btnCopyOut').onclick = async () => {
+  try { await navigator.clipboard.writeText(document.getElementById('triageOut').textContent); notify('Copied JSON to clipboard'); } catch { notify('Clipboard unavailable'); }
 };
-for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnX86','native_x86_prologues'],['btnArm64','native_arm64_prologues'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnPcap','network_pcap_inspect'],['btnCarve','firmware_carve_signatures'],['btnWasm','wasm_deep_inspect'],['btnJava','jvm_class_inspect'],['btnDotnet','dotnet_clr_inspect'],['btnReaproof','reaproof_audit'],['btnChecksec','binary_checksec'],['btnRuntime','runtime_fingerprint'],['btnAiModel','ai_model_inspect'],['btnGameArc','game_archive_inspect'],['btnPyc','pyc_inspect'],['btnSmap','sourcemap_inspect'],['btnBplist','bplist_inspect'],['btnCerts','cert_inspect'],['btnYara','yara_rule_scan'],['btnSbom','sbom_cyclonedx'],['btnHeatmap','entropy_heatmap'],['btnTaste','extract_taste'],['btnGraph','binary_graph'],['btnIocs','ioc_extract']]) {
-  document.getElementById(btnId).onclick = async () => {
-    const r = await callTool(toolId, { path: document.getElementById('triagePath').value.trim() });
-    document.getElementById('triageOut').textContent = r.payload_json; refresh();
-  };
-}
 document.getElementById('btnStrSearch').onclick = async () => {
   const r = await callTool('core_feature_find', { path: document.getElementById('strPath').value.trim(), query: document.getElementById('strQuery').value.trim(), offset: 0, limit: 25 });
-  document.getElementById('strOut').textContent = r.payload_json; refresh();
+  document.getElementById('strOut').textContent = prettyJson(r.payload_json); refresh();
 };
 document.getElementById('btnAddFind').onclick = async () => {
   const ev = document.getElementById('findEv').value.trim();
-  await callTool('core_finding_record', { statement: document.getElementById('findStmt').value.trim(), kind: 'Observed', evidence_ids: ev ? [ev] : [] });
-  document.getElementById('findStmt').value = ''; refresh();
+  const r = await callTool('core_finding_record', { statement: document.getElementById('findStmt').value.trim(), kind: 'Observed', evidence_ids: ev ? [ev] : [] });
+  if (r.ok) { document.getElementById('findStmt').value = ''; notify('Finding recorded'); } else { notify(r.error_code || 'Missing ev-* citation'); }
+  refresh();
 };
 document.getElementById('btnBuildBlood').onclick = async () => {
   const r = await callTool('craft_build_blood', {
@@ -294,19 +577,19 @@ document.getElementById('btnBuildBlood').onclick = async () => {
     agent_cli: document.getElementById('bldAgent').value,
     run_build: true
   });
-  document.getElementById('bldOutLog').textContent = r.payload_json; refresh();
+  document.getElementById('bldOutLog').textContent = prettyJson(r.payload_json); refresh();
 };
 document.getElementById('btnCompare').onclick = async () => {
   const r = await callTool('core_archives_compare', { left_path: document.getElementById('cmpLeft').value.trim(), right_path: document.getElementById('cmpRight').value.trim() });
-  document.getElementById('cmpOut').textContent = r.payload_json; refresh();
+  document.getElementById('cmpOut').textContent = prettyJson(r.payload_json); refresh();
 };
 document.getElementById('btnOracle').onclick = async () => {
   const r = await callTool('oracle_diff', { original_bin: document.getElementById('cmpLeft').value.trim(), rebuilt_bin: document.getElementById('cmpRight').value.trim(), args: [] });
-  document.getElementById('cmpOut').textContent = r.payload_json; refresh();
+  document.getElementById('cmpOut').textContent = prettyJson(r.payload_json); refresh();
 };
 document.getElementById('btnRebuildCheck').onclick = async () => {
   const r = await callTool('rebuild_check', { original_path: document.getElementById('cmpLeft').value.trim(), rebuilt_path: document.getElementById('cmpRight').value.trim() });
-  document.getElementById('cmpOut').textContent = r.payload_json; refresh();
+  document.getElementById('cmpOut').textContent = prettyJson(r.payload_json); refresh();
 };
 refresh();
 </script>

@@ -33,7 +33,7 @@
   <!-- Top status bar -->
   <text x="86" y="100" fill="#FFDDD4" fill-opacity="0.72" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="16" letter-spacing="3">BLOOD v0.0.26 · ZERO GC · ZERO UNSAFE · MCP 2024-11-05</text>
   <polygon points="1276,78 1496,78 1510,92 1510,114 1290,114 1276,100" fill="#80031F" fill-opacity="0.55" stroke="#FF4157" stroke-width="1"/>
-  <text x="1393" y="101" text-anchor="middle" fill="#FFDDD4" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="14" font-weight="700" letter-spacing="2">RELEASE v2.1.0</text>
+  <text x="1393" y="101" text-anchor="middle" fill="#FFDDD4" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="14" font-weight="700" letter-spacing="2">RELEASE v2.2.0</text>
 
   <!-- Left editorial typography -->
   <g filter="url(#bs-ink)">

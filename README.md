@@ -26,6 +26,7 @@
   <a href="#built-for-agents">Built for agents</a> ·
   <a href="#under-the-hood">Under the hood</a> ·
   <a href="#get-started">Get started</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#status">Status</a>
 </p>
 

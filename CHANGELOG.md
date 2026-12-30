@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to **Blood Craft Anything** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.2.0] - 2026-12-30
+
+### Added
+- **Apple Design Awards UI Craft Pass (`ui_html.blood`)**:
+  - Instant fuzzy-search **Command Palette (`Cmd+K` / `Ctrl+K`)** across all 60 tools, tabs, and workbench actions with full keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`).
+  - **Segmented Tool Categories** (`Native`, `Managed & AI`, `Archives & Net`, `Security & Intel`) replacing crowded flat button rows for Apple HIG clarity and deference.
+  - **Live Investigation Telemetry Strip** showing Targets, Evidence count, Cited Findings, and Enabled Toolsets at a glance.
+  - **One-Click Copy Output** + accessible `aria-live="polite"` toast notifications and `prefers-reduced-motion` support.
+  - Full `focus-visible` keyboard accessibility while preserving 45-degree chamfered geometry (`0px border-radius`), `blood-lang.org` crimson-obsidian palette, and zero `innerHTML`.
+- **Repository Hygiene & Release Process**:
+  - Added this full [CHANGELOG.md](CHANGELOG.md).
+  - Added [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) with mandatory Blood quality gates checklist.
+
+## [2.1.0] - 2026-12-30
+
+### Added
+- **Pure-Blood YARA-Lite Rule Engine (`yara_rules.blood`)**: 18 built-in packer, crypto, hardcoded-secret, network, and anti-analysis rules plus custom rule matching (`yara_rule_scan`, CLI `yara`).
+- **CycloneDX 1.5 SBOM Generator (`sbom_supply.blood`)**: extracts ELF `NEEDED` libraries, Mach-O `LC_LOAD_DYLIB`, and binary library references into valid CycloneDX 1.5 JSON (`sbom_cyclonedx`, CLI `sbom`).
+- **Sliding-Window Entropy Heatmap (`entropy_map.blood`)**: partitions binaries into up to 64 windows, classifies packed/encrypted vs code vs sparse regions, and renders an ASCII sparkline (`entropy_heatmap`, CLI `heatmap`).
+- **`core_evidence_export`** tool for full durable investigation JSON snapshots (total: **60 tools across 19 toolsets**, 27/27 tests).
+- Explicit **Blood Craft Anything vs Original Craft Anything** comparison section in `README.md`.
+
+## [2.0.0] - 2026-12-30
+
+### Added
+- **Spec-Compliant MCP 2024-11-05 Server (`mcp.blood`)**: standard JSON-RPC 2.0 `result`/`error` envelopes, `initialize` capabilities, `ping`, `tools/list` with `inputSchema`, `tools/call` supporting raw JSON object `arguments` + `content`, `notifications/tools/list_changed`, and `evidence://` resources.
+- **AI Model & Game Archive Parsers (`ai_game_formats.blood`)**: pure-Blood GGUF, HuggingFace Safetensors, Godot `.pck`, UnityFS AssetBundle, Unreal `.pak`, and Python `.pyc` (3.8–3.13) parsers.
+- **Runtime Fingerprinter & SourceMap Inspector (`runtime_smap.blood`)**: detects Go, Rust, Blood, Swift, Bun SEA, Node SEA, PyInstaller, UPX, and Electron Fuses; parses JS Source Map v3 (`sourcesContent` leak check) and Apple Binary Plists (`bplist00`).
+- **Pure-Blood ELF64 `checksec` & Certificate Inspector (`security_checksec.blood`)**: evaluates PIE, NX, Partial/Full RELRO, Stack Canary, and FORTIFY (`0..100`, Grade `A..F`) plus PEM/ASN.1 DER/Authenticode/Apple CodeSignature detection.
+- **Blood-Lang Editorial Brand & Media**: vector emblem, hero banner, 4-stage workflow diagram, live Workbench UI screenshot, and promotional MP4/GIF.
+
+## [1.0.0] - 2026-12-30
+
+### Added
+- **Pure-Blood Machine-Code Scanners (`disasm_native.blood`)**: x86_64 (`endbr64`, `push rbp; mov rbp, rsp`, `call rel32`, `syscall`, `ret`) and ARM64 (`stp x29, x30`, `bl`, `svc #0`, `ret`) scanners + Ghidra `analyzeHeadless` bridge.
+- **Pure-Blood Network & Firmware Parsers (`pcap_net.blood`, `firmware_wasm.blood`, `dotnet_jvm.blood`)**: PCAP/PCAPNG flow & HTTP Host extractor, `binwalk`-style embedded container carver, deep WebAssembly Import/Export decoder, Java `.class` constant pool parser, and .NET CLR PE detector.
+- **SARIF 2.1.0 Export (`evidence.blood`, `server.blood`)**: `core_report_sarif`, `GET /api/report.sarif`, and CLI `sarif`.
+- **Build-in-Blood v2 (`builder.blood`)**: generates multi-module Blood projects (`package.blood`, `spec.blood`, `main.blood`, `SPEC.md`, `.gitignore`) and runs `blood check`, `blood lint`, `blood test`, `blood build`, `rebuild_check`, and `reaproof`.
+
+## [0.5.0] - 2026-12-30
+
+### Added
+- **IOC & Crypto-Constant Extractor (`ioc_bridges.blood`)**: URLs, IPv4, emails, PEM headers, AES S-box, SHA-256 H0, 12-engine host PATH prober, and optional Rizin/Radare2 bridge.
+- **Differential Oracle & Self-Hardening (`oracle_harden.blood`)**: `oracle_diff` and `reaproof_audit`.
+- **HAR Attribution, Design Tokens & Binary Graph (`har_taste.blood`)**: `har_attribute`, `extract_taste`, and Mermaid `binary_graph`.
+
+## [0.1.0] - 2026-12-30
+
+### Added
+- Initial pure-Blood L0–L6 architecture: evidence-first ledger (`evidence.blood`), magic-byte & entropy parser (`formats.blood`), Clean Room guard (`clean_room.blood`), ELF64/PE/Mach-O/DEX/ZIP/ASAR/SQLite/JS/hex analyzers, Build-in-Blood scaffolder, CLI, MCP stdio server, and loopback HTTP Workbench UI.
