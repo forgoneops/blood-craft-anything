@@ -38,6 +38,7 @@ pub struct CraftAnythingResult {
     pub checksec_grade: str = ""
     pub reaproof_grade: str = ""
     pub ui_craft_grade: str = ""
+    pub oracle_status: str = ""
     pub build_log: str = ""
 }
 
@@ -184,9 +185,11 @@ pub fn craft_anything_in_blood(
 
     let ui_blood = "namespace ${pkg}.ui\n\npriv fn esc_html(s: str) -> str {\n    let out = std.bytes.Bytes.new()\n    for i in 0..s.len() {\n        let b = s.byte(i)\n        if b == '&' { out.push_str(\"&amp;\") }\n        else if b == '<' { out.push_str(\"&lt;\") }\n        else if b == '>' { out.push_str(\"&gt;\") }\n        else if b == '\"' { out.push_str(\"&quot;\") }\n        else { out.push_byte(b) }\n    }\n    out.to_str() ?? \"\"\n}\n\npub fn render_html() -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    let out = std.bytes.Bytes.new()\n    out.push_str(\"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\"><title>$${esc_html(bp.name)}</title><style>\")\n    out.push_str(\":root{--bg:${tokens.bg};--surface:${tokens.surface};--ink:${tokens.ink};--muted:${tokens.ink_muted};--accent:${tokens.accent};--border:${tokens.border};--cut:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));}\")\n    out.push_str(\"*{box-sizing:border-box;border-radius:0}body{margin:0;padding:32px;background:var(--bg);color:var(--ink);font:clamp(0.88rem,0.84rem + 0.18vw,0.96rem)/1.6 -apple-system,BlinkMacSystemFont,'IBM Plex Sans',system-ui,sans-serif}\")\n    out.push_str(\"h1,h2{margin:0 0 10px;text-wrap:balance;letter-spacing:-0.02em}main{max-width:1080px;margin:0 auto}\")\n    out.push_str(\":focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important}}\")\n    out.push_str(\".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0}.stat{background:var(--surface);border:1px solid var(--border);padding:14px 16px;clip-path:var(--cut);font-variant-numeric:tabular-nums}\")\n    out.push_str(\".card{background:var(--surface);border:1px solid var(--border);padding:20px;margin:14px 0;clip-path:var(--cut)}\")\n    out.push_str(\".chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;margin:3px;border:1px solid var(--border);font:12px ui-monospace,monospace}.sw{width:10px;height:10px;display:inline-block}\")\n    out.push_str(\"</style></head><body><main>\")\n    out.push_str(\"<header class=\\\"card\\\"><h1>$${esc_html(bp.name)}</h1><p style=\\\"color:var(--muted)\\\">Kind: $${esc_html(bp.kind)} · Format: $${esc_html(bp.source_format)} · WCAG AA Verified</p></header>\")\n    out.push_str(\"<section class=\\\"grid\\\"><div class=\\\"stat\\\"><strong>$${bp.design_colors.len()}</strong><br><span style=\\\"color:var(--muted)\\\">Design Tokens</span></div><div class=\\\"stat\\\"><strong>$${bp.api_routes.len()}</strong><br><span style=\\\"color:var(--muted)\\\">API Routes</span></div><div class=\\\"stat\\\"><strong>$${bp.cli_flags.len()}</strong><br><span style=\\\"color:var(--muted)\\\">CLI Flags</span></div></section>\")\n    out.push_str(\"<section class=\\\"card\\\"><h2>Design Tokens ($${bp.design_colors.len()})</h2>\")\n    for c in bp.design_colors {\n        let sc = esc_html(c)\n        out.push_str(\"<span class=\\\"chip\\\"><span class=\\\"sw\\\" style=\\\"background:$${sc}\\\"></span>$${sc}</span>\")\n    }\n    out.push_str(\"</section><section class=\\\"card\\\"><h2>API Routes ($${bp.api_routes.len()})</h2><ul>\")\n    for r in bp.api_routes {\n        out.push_str(\"<li>$${esc_html(r)}</li>\")\n    }\n    out.push_str(\"</ul></section><section class=\\\"card\\\"><h2>CLI Flags ($${bp.cli_flags.len()})</h2><ul>\")\n    for fl in bp.cli_flags {\n        out.push_str(\"<li>$${esc_html(fl)}</li>\")\n    }\n    out.push_str(\"</ul></section></main></body></html>\")\n    out.to_str() ?? \"\"\n}\n"
 
-    let cmd_blood = "namespace ${pkg}.commands\n\npub fn run_command(cmd: str) -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    match cmd {\n        \"version\" => \"$${bp.name} 0.1.0 ($${bp.kind})\"\n        \"doctor\" => \"ok: $${bp.name} kind=$${bp.kind} flags=$${bp.cli_flags.len()} routes=$${bp.api_routes.len()} colors=$${bp.design_colors.len()}\"\n        \"html\" => ${pkg}.ui.render_html()\n        \"routes\" => std.json.encode(bp.api_routes)\n        \"theme\" => std.json.encode(bp.design_colors)\n        \"schema\" => std.json.encode(bp.sql_schemas)\n        _ => std.json.encode(bp)\n    }\n}\n"
+    let server_blood = "namespace ${pkg}.server\n\npriv fn http_response(status: str, ctype: str, body: str) -> str {\n    \"HTTP/1.1 $${status}\\r\\nContent-Type: $${ctype}\\r\\nContent-Length: $${body.len()}\\r\\nX-Content-Type-Options: nosniff\\r\\nConnection: close\\r\\n\\r\\n$${body}\"\n}\n\npub fn handle_http_request(raw: str) -> str {\n    let first = raw.split_once(\"\\r\\n\") catch { std.NotFound {} => std.text.Pair { before: raw.clone(), after: \"\" } }\n    let p1 = first.before.split_once(\" \") catch { std.NotFound {} => std.text.Pair { before: \"GET\", after: \"/ HTTP/1.1\" } }\n    let p2 = p1.after.split_once(\" \") catch { std.NotFound {} => std.text.Pair { before: \"/\", after: \"HTTP/1.1\" } }\n    let path = p2.before.trim()\n    let bp = ${pkg}.blueprint.blueprint()\n    if path == \"/\" || path == \"/index.html\" {\n        return http_response(\"200 OK\", \"text/html; charset=utf-8\", ${pkg}.ui.render_html())\n    }\n    if path == \"/api/health\" {\n        return http_response(\"200 OK\", \"application/json\", \"{\\\"ok\\\":true,\\\"app\\\":\\\"$${bp.name}\\\",\\\"kind\\\":\\\"$${bp.kind}\\\"}\")\n    }\n    if path == \"/api/blueprint\" {\n        return http_response(\"200 OK\", \"application/json\", std.json.encode(bp))\n    }\n    if path == \"/api/routes\" {\n        return http_response(\"200 OK\", \"application/json\", std.json.encode(bp.api_routes))\n    }\n    if path == \"/api/schema\" {\n        return http_response(\"200 OK\", \"application/json\", std.json.encode(bp.sql_schemas))\n    }\n    for r in bp.api_routes {\n        if path == r {\n            return http_response(\"200 OK\", \"application/json\", \"{\\\"ok\\\":true,\\\"route\\\":\\\"$${r}\\\",\\\"mode\\\":\\\"synthesized\\\"}\")\n        }\n    }\n    http_response(\"404 Not Found\", \"application/json\", \"{\\\"ok\\\":false,\\\"error\\\":\\\"not_found\\\"}\")\n}\n\npub fn serve_http(port: u16) -> u8 needs { std.sys.Net, std.sys.Stdio } {\n    let addr = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(0x7F000001u32), port)\n    let listener = std.sys.Net.listen(addr, std.sys.ListenOptions {}) catch {\n        std.sys.IoError { .. } => return 1u8\n    }\n    std.sys.Stdio.write_out(\"listening on http://127.0.0.1:$${port}\\n\") catch { std.sys.IoError { .. } => { std.sys.Net.close_quiet(move listener); return 1u8 } }\n    loop {\n        let client = std.sys.Net.accept(listener) catch {\n            std.sys.IoError { .. } => break\n        }\n        let req_buf = std.bytes.Bytes.new()\n        let _ = std.sys.Net.recv_upto(client, mut req_buf, 8192) catch { std.sys.IoError { .. } => 0u64 }\n        let raw = req_buf.to_str() ?? \"GET / HTTP/1.1\\r\\n\\r\\n\"\n        let resp = handle_http_request(raw)\n        let resp_b = std.bytes.Bytes.new()\n        resp_b.push_str(resp)\n        let _ = std.sys.Net.send_from(client, resp_b, 0) catch { std.sys.IoError { .. } => 0u64 }\n        std.sys.Net.close_quiet(move client)\n    }\n    std.sys.Net.close_quiet(move listener)\n    0u8\n}\n"
 
-    let main_blood = "namespace ${pkg}\n\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let args = std.os.args()\n        let cmd = if args.len() > 0 { args[0] } else { \"blueprint\" }\n        let out = ${pkg}.commands.run_command(cmd)\n        std.sys.Stdio.write_out(\"$${out}\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n        0u8\n    }\n}\n\ntest \"crafted Blood app commands, UI, and blueprint pass verification\" {\n    let bp = ${pkg}.blueprint.blueprint()\n    assert bp.name == \"${pkg}\"\n    let doc = ${pkg}.commands.run_command(\"doctor\")\n    assert doc.starts_with(\"ok:\")\n    let html = ${pkg}.commands.run_command(\"html\")\n    assert html.contains(\"<!DOCTYPE html>\")\n}\n"
+    let cmd_blood = "namespace ${pkg}.commands\n\npub fn run_command(cmd: str) -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    match cmd {\n        \"version\" => \"$${bp.name} 0.1.0 ($${bp.kind})\"\n        \"doctor\" => \"ok: $${bp.name} kind=$${bp.kind} flags=$${bp.cli_flags.len()} routes=$${bp.api_routes.len()} colors=$${bp.design_colors.len()} tables=$${bp.sql_schemas.len()}\"\n        \"html\" => ${pkg}.ui.render_html()\n        \"routes\" => std.json.encode(bp.api_routes)\n        \"theme\" => std.json.encode(bp.design_colors)\n        \"schema\" => std.json.encode(bp.sql_schemas)\n        \"sql-ddl\" => {\n            let out = std.bytes.Bytes.new()\n            for t in bp.sql_schemas {\n                out.push_str(\"$${t};\\n\")\n            }\n            out.to_str() ?? \"\"\n        }\n        _ => std.json.encode(bp)\n    }\n}\n"
+
+    let main_blood = "namespace ${pkg}\n\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let args = std.os.args()\n        let cmd = if args.len() > 0 { args[0] } else { \"blueprint\" }\n        if cmd == \"serve\" {\n            let port: u16 = if args.len() > 1 {\n                let p = std.num.parse_u64(args[1]) catch { std.Malformed { .. } | std.Overflow { .. } => 8090u64 }\n                if p >= 1 && p <= 65535 { p.to_u16() } else { 8090u16 }\n            } else { 8090u16 }\n            return ${pkg}.server.serve_http(port)\n        }\n        let out = ${pkg}.commands.run_command(cmd)\n        std.sys.Stdio.write_out(\"$${out}\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n        0u8\n    }\n}\n\ntest \"crafted Blood app commands, UI, HTTP server, and blueprint pass verification\" {\n    let bp = ${pkg}.blueprint.blueprint()\n    assert bp.name == \"${pkg}\"\n    let doc = ${pkg}.commands.run_command(\"doctor\")\n    assert doc.starts_with(\"ok:\")\n    let html = ${pkg}.commands.run_command(\"html\")\n    assert html.contains(\"<!DOCTYPE html>\")\n    let h = ${pkg}.server.handle_http_request(\"GET /api/health HTTP/1.1\\r\\n\\r\\n\")\n    assert h.contains(\"200 OK\")\n    let root = ${pkg}.server.handle_http_request(\"GET / HTTP/1.1\\r\\n\\r\\n\")\n    assert root.contains(\"<!DOCTYPE html>\")\n}\n"
 
     let spec = std.bytes.Bytes.new()
     spec.push_str("# Clean-Room Blood Synthesis Spec: ${pkg}\n\n")
@@ -207,6 +210,7 @@ pub fn craft_anything_in_blood(
         ("package.blood", pkg_blood),
         ("blueprint.blood", bp_blood),
         ("ui.blood", ui_blood),
+        ("server.blood", server_blood),
         ("commands.blood", cmd_blood),
         ("main.blood", main_blood),
         ("SPEC.md", spec_md),
@@ -269,6 +273,15 @@ pub fn craft_anything_in_blood(
         }
     } else { "N/A" }
 
+    let oracle_st = if bld_ok && (bp.format == "ELF64" || bp.format == "PE/COFF" || bp.format == "Mach-O") {
+        let od = blood_craft_anything.oracle_harden.run_oracle_diff(blood_craft_anything.oracle_harden.OracleRequest {
+            original_bin: req.target.clone(),
+            rebuilt_bin: bin_path.clone(),
+            args: ["version"],
+        })
+        if od.matched { "matched" } else { "diverged(orig=${od.orig_exit},rebuilt=${od.rebuilt_exit})" }
+    } else { "n/a" }
+
     CraftAnythingResult {
         ok: chk_ok && lnt_ok && tst_ok && bld_ok,
         project_name: pkg,
@@ -283,6 +296,7 @@ pub fn craft_anything_in_blood(
         checksec_grade: cs_g,
         reaproof_grade: rp_g,
         ui_craft_grade: ui_audit.grade,
+        oracle_status: oracle_st,
         build_log: "${agent_log}check: ${chk_log}\nlint: ${lnt_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
     }
 }
@@ -299,9 +313,10 @@ test "craft_synth synthesizes a complete multi-module Blood app blueprint from a
         }, inv)
         assert res.ok
         assert res.blueprint_kind == "WebApp"
-        assert res.files_generated.len() == 7
+        assert res.files_generated.len() == 8
         assert std.sys.Fs.exists("/synthesized-app/blueprint.blood")?
         assert std.sys.Fs.exists("/synthesized-app/ui.blood")?
+        assert std.sys.Fs.exists("/synthesized-app/server.blood")?
         assert std.sys.Fs.exists("/synthesized-app/commands.blood")?
     }
 }
