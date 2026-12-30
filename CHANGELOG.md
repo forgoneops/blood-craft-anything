@@ -4,6 +4,13 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0] - 2026-12-30
+
+### Changed & Added
+- **Blood `v0.0.28` Compatibility & Daily CI Tracking**: upgraded toolchain and lockfile to latest Blood (`v0.0.28`) and added a daily GitHub Actions `schedule` cron (`0 6 * * *`) + `workflow_dispatch` to continuously verify compatibility with every new Blood release.
+- **BloodCraft Anything Brand & Pure-ASCII Shader Reaper Emblem**: updated brand mark to the detailed directional-ASCII Grim Reaper with crimson scythe, CRT phosphor shader, and iconic left-eye scar (`assets/logo-icon.png`), updated `assets/banner.png`, and simplified badges (`100% Blood Latest`, `MCP Ready`).
+- **Version Sync**: synced CLI `doctor`, MCP `serverInfo`, and HTTP `/api/health` versions to `4.3.0`.
+
 ## [4.2.0] - 2026-12-30
 
 ### Added
