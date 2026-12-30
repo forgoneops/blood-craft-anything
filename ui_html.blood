@@ -99,6 +99,7 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
           <button class="ghost" id="btnReaproof">REAPROOF</button>
           <button class="ghost" id="btnTaste">TASTE</button>
           <button class="ghost" id="btnGraph">GRAPH</button>
+          <button class="ghost" id="btnIocs">IOCs</button>
         </div>
         <div id="triageOut" class="mono muted" style="margin-top:12px"></div>
       </div>
@@ -221,7 +222,7 @@ document.getElementById('btnTriage').onclick = async () => {
   const r = await callTool('core_target_open', { path: document.getElementById('triagePath').value.trim() });
   document.getElementById('triageOut').textContent = r.payload_json; refresh();
 };
-for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnReaproof','reaproof_audit'],['btnTaste','extract_taste'],['btnGraph','binary_graph']]) {
+for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnReaproof','reaproof_audit'],['btnTaste','extract_taste'],['btnGraph','binary_graph'],['btnIocs','ioc_extract']]) {
   document.getElementById(btnId).onclick = async () => {
     const r = await callTool(toolId, { path: document.getElementById('triagePath').value.trim() });
     document.getElementById('triageOut').textContent = r.payload_json; refresh();

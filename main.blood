@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "0.4.0"
+pub const VERSION: str = "0.5.0"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -42,7 +42,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
             command = a.clone()
         } else if a == "--agent" {
             if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
@@ -224,8 +224,48 @@ pub fn main() -> u8 {
             }
             "doctor" => {
                 let tools = blood_craft_anything.engine.all_tool_specs()
-                std.sys.Stdio.write_out("blood-craft-anything doctor\n  version: ${VERSION}\n  data_dir: ${cfg.data_dir}\n  tools_registered: ${tools.len()}\n  deep_mode: ${cfg.deep_mode}\n  status: OK\n") catch { std.sys.IoError { .. } => return 1u8 }
+                let engs = blood_craft_anything.ioc_bridges.probe_re_engines()
+                let found_n: u64 = 0
+                for e in engs { if e.found { found_n += 1 } }
+                std.sys.Stdio.write_out("blood-craft-anything doctor\n  version: ${VERSION}\n  data_dir: ${cfg.data_dir}\n  tools_registered: ${tools.len()}\n  re_engines_found: ${found_n}/${engs.len()}\n  deep_mode: ${cfg.deep_mode}\n  status: OK\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
+            }
+            "iocs" => {
+                let rep = blood_craft_anything.ioc_bridges.extract_iocs_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "engines" => {
+                let engs = blood_craft_anything.ioc_bridges.probe_re_engines()
+                let enc = std.json.encode(engs)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "rizin-funcs" => {
+                let rep = blood_craft_anything.ioc_bridges.rizin_list_functions(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "pipeline" => {
+                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
+                let bres = blood_craft_anything.builder.scaffold_and_build_blood(blood_craft_anything.builder.BuildBloodRequest {
+                    target_path: cfg.arg1.clone(),
+                    out_dir: cfg.arg2.clone(),
+                    project_name: "",
+                    agent_cli: cfg.agent_cli.clone(),
+                    run_build: true,
+                }, eng.investigation)
+                let grade = if bres.build_ok {
+                    match (try blood_craft_anything.oracle_harden.reaproof_audit_file(bres.binary_path)) {
+                        .Ok(hr) => hr.grade
+                        .Err(_) => "?"
+                    }
+                } else { "N/A" }
+                let enc = std.json.encode(bres)
+                std.sys.Stdio.write_out("${enc}\nreaproof_grade=${grade}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if bres.ok { 0u8 } else { 1u8 }
             }
             "triage" => {
                 let tri = blood_craft_anything.analysis.triage_file(cfg.arg1) catch {

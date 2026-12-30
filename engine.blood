@@ -72,6 +72,9 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "har_attribute", toolset: "network", description: "Map HTTP URLs from a .har capture back to strings embedded inside a target binary (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "extract_taste", toolset: "design", description: "Extract design tokens (hex colors, CSS variables, fonts, geometry style) from HTML/CSS (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "binary_graph", toolset: "native", description: "Generate a Mermaid + JSON dependency & endpoint graph of a binary target (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "ioc_extract", toolset: "intel", description: "Extract URLs, IPv4s, emails, PEM headers, and AES/SHA-256 crypto constants (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "re_engines_probe", toolset: "core", description: "Probe host PATH for external RE engines (objdump, readelf, nm, sqlite3, rizin, ghidra, jadx, frida, gdb)" },
+        ToolSpec { id: "rizin_functions", toolset: "native", description: "Optional headless Rizin/Radare2 CFG function discovery (requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -97,6 +100,7 @@ pub fn init_engine(
         let _ = ts.insert("harden")
         let _ = ts.insert("network")
         let _ = ts.insert("design")
+        let _ = ts.insert("intel")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -122,6 +126,7 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("harden", "reaproof self-hardening audit for leaked secrets, dev paths, source maps, and debug symbols"),
         ("network", "HAR traffic-to-binary URL attribution (REA + mitmproxy workflow)"),
         ("design", "extract-taste design language token extractor (colors, CSS vars, fonts, corner geometry)"),
+        ("intel", "IOC & crypto-constant extractor (URLs, IPv4s, emails, PEM blocks, AES S-box, SHA-256 H0)"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -152,7 +157,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -705,6 +710,33 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "ioc_extract" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.ioc_bridges.extract_iocs_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed extracting IOCs")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "ioc_extract: ${rep.urls.len()} URLs, ${rep.ipv4s.len()} IPv4s, ${rep.crypto_signatures.len()} crypto sigs",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "re_engines_probe" => {
+            let probes = blood_craft_anything.ioc_bridges.probe_re_engines()
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(probes) }
+        }
+        "rizin_functions" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.ioc_bridges.rizin_list_functions(arg.path)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), error_code: if rep.ok { "" } else { "engine_missing" }, payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

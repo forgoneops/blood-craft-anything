@@ -135,13 +135,9 @@ pub fn reaproof_audit_bytes(path: str, data: [u8]) -> HardenReport {
 
     if insp.format is .Elf64 {
         let elf = blood_craft_anything.native_re.parse_elf64_bytes(path, data)
-        let has_debug = false
-        for sec in elf.sections {
-            if sec.name == ".debug_info" || sec.name == ".debug_line" {
-                has_debug = true
-                break
-            }
-        }
+        let has_debug = for sec in elf.sections {
+            if sec.name == ".debug_info" || sec.name == ".debug_line" { break true }
+        } else { false }
         if has_debug {
             penalty += 15
             findings.push(HardenFinding { severity: "LOW", category: "unstripped_debug", detail: "ELF64 contains DWARF .debug_* sections; consider stripping release builds" })

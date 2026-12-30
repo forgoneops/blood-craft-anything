@@ -1,0 +1,177 @@
+namespace blood_craft_anything.ioc_bridges
+
+@derive(std.Json, Eq, Show)
+pub struct IocReport {
+    pub path: str
+    pub urls: Vec<str> = []
+    pub ipv4s: Vec<str> = []
+    pub emails: Vec<str> = []
+    pub pem_headers: Vec<str> = []
+    pub crypto_signatures: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ReEngineProbe {
+    pub name: str
+    pub found: bool
+    pub path: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct RizinFunctionsReport {
+    pub path: str
+    pub ok: bool
+    pub engine: str = "rizin"
+    pub functions: Vec<str> = []
+    pub detail: str = ""
+}
+
+priv fn looks_like_ipv4(s: str) -> bool {
+    let parts = s.split(".")
+    if parts.len() != 4 { return false }
+    for p in parts {
+        if p.is_empty() || p.len() > 3 { return false }
+        let v_opt: Option<u64> = try std.num.parse_u64(p)
+        let .Some(v) = v_opt else { return false }
+        if v > 255 { return false }
+    }
+    true
+}
+
+priv fn has_bytes_seq(data: [u8], needle: [u8]) -> bool {
+    if needle.is_empty() || needle.len() > data.len() { return false }
+    let limit = data.len() - needle.len() + 1
+    for i in 0..limit {
+        let hit = for j in 0..needle.len() {
+            if data[i + j] != needle[j] { break false }
+        } else { true }
+        if hit { return true }
+    }
+    false
+}
+
+/// Pure-Blood IOC & cryptography constant extractor (URLs, IPv4s, emails, PEM blocks, AES/SHA-256 constants).
+pub fn extract_iocs_bytes(path: str, data: [u8]) -> IocReport {
+    let strs = blood_craft_anything.formats.extract_strings(data, 5, 2000)
+    let urls: Vec<str> = []
+    let ips: Vec<str> = []
+    let emails: Vec<str> = []
+    let pems: Vec<str> = []
+    let cryptos: Vec<str> = []
+
+    for s in strs {
+        let v = s.value
+        if s.tag == "url" && !urls.contains(v) && urls.len() < 60 {
+            urls.push(v.clone())
+        }
+        if v.contains("-----BEGIN ") && !pems.contains(v) && pems.len() < 12 {
+            pems.push(v.clone())
+        }
+        for tok in v.split(" ") {
+            let clean = tok.trim()
+            if clean.is_empty() { continue }
+            let cl = std.text.ascii_lower_str(clean)
+            if (cl.starts_with("http://") || cl.starts_with("https://") || cl.starts_with("ws://") || cl.starts_with("wss://")) && !urls.contains(clean) && urls.len() < 60 {
+                urls.push(clean.clone())
+            } else if looks_like_ipv4(clean) && !ips.contains(clean) && ips.len() < 40 {
+                ips.push(clean.clone())
+            } else if clean.contains("@") && clean.contains(".") && !clean.contains("/") && clean.len() >= 6 && clean.len() <= 80 {
+                if !emails.contains(clean) && emails.len() < 30 {
+                    emails.push(clean.clone())
+                }
+            }
+        }
+    }
+    // AES S-box first 8 bytes: 63 7c 77 7b f2 6b 6f c5
+    let aes_sbox: [u8; 8] = [0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5]
+    if has_bytes_seq(data, aes_sbox) {
+        cryptos.push("AES_SBOX")
+    }
+    // SHA-256 initial constant H0 (0x6a09e667) LE or BE
+    let sha256_le: [u8; 4] = [0x67, 0xe6, 0x09, 0x6a]
+    let sha256_be: [u8; 4] = [0x6a, 0x09, 0xe6, 0x67]
+    if has_bytes_seq(data, sha256_le) || has_bytes_seq(data, sha256_be) {
+        cryptos.push("SHA256_H0")
+    }
+    IocReport { path: path.clone(), urls, ipv4s: ips, emails, pem_headers: pems, crypto_signatures: cryptos }
+}
+
+pub fn extract_iocs_file(path: str) -> IocReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    extract_iocs_bytes(path, raw.view_of())
+}
+
+priv fn probe_bin(bin: str) -> ReEngineProbe needs { std.sys.Env, std.sys.Fs } {
+    let raw = std.sys.Env.var("PATH") ?? ""
+    for dir in raw.split(":") {
+        if dir.is_empty() { continue }
+        let full = std.path.join(dir, bin)
+        let ok = std.sys.Fs.exists(full) catch { std.sys.IoError { .. } => false }
+        if ok { return ReEngineProbe { name: bin.clone(), found: true, path: full } }
+    }
+    ReEngineProbe { name: bin.clone(), found: false, path: "" }
+}
+
+/// Probes host PATH for external RE toolchains (binutils, SQLite, Rizin/Radare2, Ghidra, JADX, Frida, Mitmproxy, GDB).
+pub fn probe_re_engines() -> Vec<ReEngineProbe> needs { std.sys.Env, std.sys.Fs } {
+    let bins = ["objdump", "readelf", "nm", "sqlite3", "rizin", "r2", "analyzeHeadless", "jadx", "apktool", "frida", "mitmproxy", "gdb"]
+    let out: Vec<ReEngineProbe> = []
+    for b in bins {
+        out.push(probe_bin(b))
+    }
+    out
+}
+
+/// Optional headless Rizin / Radare2 function discovery bridge (`-q -c "aaa; afl"`).
+pub fn rizin_list_functions(path: str) -> RizinFunctionsReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let rz = probe_bin("rizin")
+    let r2 = probe_bin("r2")
+    let prog = if rz.found { "rizin" } else if r2.found { "r2" } else {
+        return RizinFunctionsReport {
+            path: path.clone(),
+            ok: false,
+            engine: "none",
+            detail: "engine_missing: install rizin or radare2 to enable deep CFG function discovery",
+        }
+    }
+    let cmd = std.sys.Command {
+        program: prog.clone(),
+        args: ["-q", "-c", "aaa; afl", path.clone()],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 20_000_000_000,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) if out.status is .Code { code: 0 } => {
+            let funcs: Vec<str> = []
+            for line in out.stdout.lines() {
+                let t = line.trim()
+                if !t.is_empty() {
+                    funcs.push(t)
+                    if funcs.len() >= 150 { break }
+                }
+            }
+            RizinFunctionsReport { path: path.clone(), ok: true, engine: prog, functions: funcs, detail: "ok" }
+        }
+        .Ok(out) => RizinFunctionsReport { path: path.clone(), ok: false, engine: prog, detail: out.stderr.trim() }
+        .Err(_) => RizinFunctionsReport { path: path.clone(), ok: false, engine: prog, detail: "rizin_spawn_failed" }
+    }
+}
+
+test "ioc_bridges extracts URLs, IPv4s, emails, PEM, AES S-box, and probes RE engines" {
+    let buf = std.bytes.Bytes.new()
+    buf.push_str("contact admin@example.org at 192.168.1.42 https://c2.test/api\n-----BEGIN CERTIFICATE-----\n")
+    buf.push_bytes([0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5])
+    let rep = extract_iocs_bytes("/sample.bin", buf.view_of())
+    assert rep.urls.len() == 1
+    assert rep.ipv4s.len() == 1 && rep.ipv4s[0] == "192.168.1.42"
+    assert rep.emails.len() == 1 && rep.emails[0] == "admin@example.org"
+    assert rep.pem_headers.len() == 1
+    assert rep.crypto_signatures.contains("AES_SBOX")
+
+    provide { std.sys.Env.Empty, std.sys.MemFs } {
+        let probes = probe_re_engines()
+        assert probes.len() == 12
+    }
+}

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/language-Blood%20v0.0.26-D65359?style=flat-square" alt="Blood v0.0.26" />
-  <img src="https://img.shields.io/badge/tools-36%20MCP%20%2B%20CLI-D69E5C?style=flat-square" alt="36 MCP + CLI Tools" />
+  <img src="https://img.shields.io/badge/tools-39%20MCP%20%2B%20CLI-D69E5C?style=flat-square" alt="39 MCP + CLI Tools" />
   <img src="https://img.shields.io/badge/unsafe-0%20blocks-7FB38A?style=flat-square" alt="Zero Unsafe" />
   <img src="https://img.shields.io/badge/license-Apache--2.0-9BA294?style=flat-square" alt="Apache-2.0" />
 </p>
@@ -37,11 +37,12 @@ flowchart LR
 | L1 | `archives_db.blood` | Pure-Blood **ZIP / Android APK / JAR / IPA** local header scanner, pure-Blood **Electron `.asar`** Pickle header & JSON tree reader, and read-only **SQLite3** page size / `.tables` / `.schema` inspector |
 | L1 | `js_web.blood` | JavaScript / TypeScript / Electron bundle scanner extracting `fetch`/`axios`/`WebSocket` endpoints, Electron IPC channels (`ipcRenderer`/`ipcMain`), and hardcoded secret suspects |
 | L1 | `analysis.blood` | Target triage, paged string search with explicit byte coverage ("Absence is not proof"), two-target fingerprint/entropy/string diffing, and `rebuild_check` parity scorer |
+| L1 | `ioc_bridges.blood` | Pure-Blood IOC & crypto-constant extractor (`URLs`, `IPv4`, `emails`, `PEM`, `AES_SBOX`, `SHA256_H0`), 12-engine host PATH prober, and optional headless `rizin`/`r2` bridge |
 | L1 | `har_taste.blood` | `.har` traffic-to-binary URL attribution (`har-map`), `extract-taste` design token extractor (`extract-taste`), and `graphify`-style binary dependency & endpoint Mermaid graph (`graph`) |
 | L2 | `oracle_harden.blood` | Differential **Oracle** (`oracle`: runs original vs rebuilt binaries and diffs exit/stdout/stderr/latency) and **`reaproof`** self-hardening audit (`reaproof`: scores leaked secrets, dev paths, source maps, and unstripped DWARF) |
 | L2 | `clean_room.blood` | Default-on **Clean Room** boundary (refuses reading target internals until `--deep`) + strict `--read-root` / `--write-root` path containment |
 | L3 | `builder.blood` | **Build in Blood** reconstruction engine: generates `package.blood`, `main.blood`, and clean-room `SPEC.md`, optionally invokes a coding agent (`--agent grok|claude|codex`), runs `blood check` / `blood test` / `blood build`, and scores parity |
-| L4 | `engine.blood` | Unified `ToolSpec` registry (**36 tools across 11 dynamic toolsets**) shared by CLI, MCP, and Web UI |
+| L4 | `engine.blood` | Unified `ToolSpec` registry (**39 tools across 12 dynamic toolsets**) shared by CLI, MCP, and Web UI |
 | L5 | `mcp.blood` | Interactive line-delimited JSON-RPC 2.0 MCP stdio server (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read` `evidence://<id>`) |
 | L6 | `server.blood` + `ui_html.blood` + `main.blood` | Loopback HTTP Workbench UI (`http://127.0.0.1:4174`, Apple HIG + 45° cut corners, XSS-safe DOM) and full CLI |
 
