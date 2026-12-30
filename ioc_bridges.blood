@@ -114,7 +114,7 @@ priv fn probe_bin(bin: str) -> ReEngineProbe needs { std.sys.Env, std.sys.Fs } {
 
 /// Probes host PATH for external RE toolchains (binutils, SQLite, Rizin/Radare2, Ghidra, JADX, Frida, Mitmproxy, GDB).
 pub fn probe_re_engines() -> Vec<ReEngineProbe> needs { std.sys.Env, std.sys.Fs } {
-    let bins = ["objdump", "readelf", "nm", "sqlite3", "rizin", "r2", "analyzeHeadless", "jadx", "apktool", "frida", "mitmproxy", "gdb"]
+    let bins = ["blood-browser", "objdump", "readelf", "nm", "sqlite3", "rizin", "r2", "analyzeHeadless", "jadx", "apktool", "frida", "mitmproxy", "gdb"]
     let out: Vec<ReEngineProbe> = []
     for b in bins {
         out.push(probe_bin(b))
@@ -172,6 +172,6 @@ test "ioc_bridges extracts URLs, IPv4s, emails, PEM, AES S-box, and probes RE en
 
     provide { std.sys.Env.Empty, std.sys.MemFs } {
         let probes = probe_re_engines()
-        assert probes.len() == 12
+        assert probes.len() == 13
     }
 }

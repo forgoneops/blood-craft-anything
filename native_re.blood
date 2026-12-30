@@ -139,115 +139,157 @@ pub fn inspect_elf64_file(path: str) -> ElfLayoutReport needs { std.sys.Fs } fai
     parse_elf64_bytes(path, raw.view_of())
 }
 
-/// Extracts dynamic libraries (`readelf -d`) and demangled symbols (`nm -C` / `nm -D -C`) from native binaries.
-pub fn extract_native_symbols(path: str, filter: str, max_syms: u64) -> NativeSymbolsReport needs { std.sys.Process } {
+/// Pure-Blood ELF64 dynamic library (`DT_NEEDED`) and symbol table (`.symtab` / `.dynsym`) parser.
+/// Zero external `readelf` or `nm` subprocesses required.
+pub fn extract_native_symbols(path: str, filter: str, max_syms: u64) -> NativeSymbolsReport needs { std.sys.Fs } {
     let cap = if max_syms == 0 || max_syms > 500 { 120 } else { max_syms }
     let q = std.text.ascii_lower_str(filter.trim())
+    let raw = match (try std.sys.Fs.read_regular_bounded(path, 33_554_432)) {
+        .Ok(b) => b
+        .Err(_) => return NativeSymbolsReport { path: path.clone(), ok: false, symbol_count: 0 }
+    }
+    let data = raw.view_of()
+    if data.len() < 64 || data[0] != 0x7f || data[1] != 'E' || data[2] != 'L' || data[3] != 'F' || data[4] != 2 {
+        return NativeSymbolsReport { path: path.clone(), ok: false, symbol_count: 0 }
+    }
+    let e_shoff = u64_le(data, 40)
+    let e_shentsize = u16_le(data, 58)
+    let e_shnum = u16_le(data, 60)
+    if e_shoff == 0 || e_shentsize < 64 || e_shnum == 0 || e_shnum > 4096 {
+        return NativeSymbolsReport { path: path.clone(), ok: true, symbol_count: 0 }
+    }
+
     let libs: Vec<str> = []
-    let r_cmd = std.sys.Command {
-        program: "readelf",
-        args: ["-d", path.clone()],
-        cwd: "",
-        stdout: .Capture,
-        stderr: .Capture,
-        timeout_ns: 10_000_000_000,
-    }
-    if (try std.sys.Process.run_status(r_cmd)) is .Ok(out) {
-        if out.status is .Code { code: 0 } {
-            for line in out.stdout.lines() {
-                if line.contains("(NEEDED)") {
-                    libs.push(line.trim())
-                }
-            }
-        }
-    }
     let syms: Vec<str> = []
-    let nm_cmd = std.sys.Command {
-        program: "nm",
-        args: ["-C", "--defined-only", path.clone()],
-        cwd: "",
-        stdout: .Capture,
-        stderr: .Capture,
-        timeout_ns: 10_000_000_000,
-    }
-    let ok = false
-    if (try std.sys.Process.run_status(nm_cmd)) is .Ok(out) {
-        if out.status is .Code { code: 0 } {
-            ok = true
-            for line in out.stdout.lines() {
-                let t = line.trim()
-                if t.is_empty() { continue }
-                if q.is_empty() || std.text.ascii_lower_str(t).contains(q) {
-                    syms.push(t)
-                    if syms.len() >= cap { break }
+
+    for i in 0..e_shnum {
+        let hdr = e_shoff + i * e_shentsize
+        if hdr + 64 > data.len() { break }
+        let sh_type = u32_le(data, hdr + 4)
+        let sh_offset = u64_le(data, hdr + 24)
+        let sh_size = u64_le(data, hdr + 32)
+        let sh_link = u32_le(data, hdr + 40)
+        if sh_link >= e_shnum { continue }
+        let link_hdr = e_shoff + sh_link * e_shentsize
+        if link_hdr + 64 > data.len() { continue }
+        let str_off = u64_le(data, link_hdr + 24)
+
+        // SHT_DYNAMIC (6): parse 16-byte Elf64_Dyn entries for DT_NEEDED (1)
+        if sh_type == 6 && sh_offset + sh_size <= data.len() {
+            let pos = sh_offset
+            while pos + 16 <= sh_offset + sh_size {
+                let d_tag = u64_le(data, pos)
+                let d_val = u64_le(data, pos + 8)
+                if d_tag == 0 { break }
+                if d_tag == 1 && str_off + d_val < data.len() {
+                    let lib = read_cstr(data, str_off + d_val, 128)
+                    if !lib.is_empty() && !libs.contains(lib) { libs.push(lib) }
                 }
+                pos += 16
             }
         }
-    }
-    if syms.is_empty() {
-        let nmd = std.sys.Command {
-            program: "nm",
-            args: ["-D", "-C", path.clone()],
-            cwd: "",
-            stdout: .Capture,
-            stderr: .Capture,
-            timeout_ns: 10_000_000_000,
-        }
-        if (try std.sys.Process.run_status(nmd)) is .Ok(out) {
-            if out.status is .Code { code: 0 } {
-                ok = true
-                for line in out.stdout.lines() {
-                    let t = line.trim()
-                    if t.is_empty() { continue }
-                    if q.is_empty() || std.text.ascii_lower_str(t).contains(q) {
-                        syms.push(t)
-                        if syms.len() >= cap { break }
+
+        // SHT_SYMTAB (2) or SHT_DYNSYM (11): parse 24-byte Elf64_Sym entries
+        if (sh_type == 2 || sh_type == 11) && sh_offset + sh_size <= data.len() && syms.len() < cap {
+            let pos = sh_offset
+            while pos + 24 <= sh_offset + sh_size && syms.len() < cap {
+                let st_name = u32_le(data, pos)
+                let st_info = data[pos + 4]
+                let st_shndx = u16_le(data, pos + 6)
+                let st_value = u64_le(data, pos + 8)
+                if st_name > 0 && str_off + st_name < data.len() {
+                    let nm = read_cstr(data, str_off + st_name, 128)
+                    if !nm.is_empty() {
+                        let st_type = st_info & 0x0f
+                        let kind = if st_shndx == 0 { "U" } else if st_type == 2 { "T" } else if st_type == 1 { "D" } else { "S" }
+                        let line = "0x${st_value} ${kind} ${nm}"
+                        if q.is_empty() || std.text.ascii_lower_str(line).contains(q) {
+                            if !syms.contains(line) { syms.push(line) }
+                        }
                     }
                 }
+                pos += 24
             }
         }
     }
-    NativeSymbolsReport { path: path.clone(), ok, symbol_count: syms.len(), dynamic_libs: libs, symbols: syms }
+    NativeSymbolsReport { path: path.clone(), ok: true, symbol_count: syms.len(), dynamic_libs: libs, symbols: syms }
 }
 
-/// Disassembles a specific symbol via `objdump -d -C --disassemble=<symbol>` (bounded to 120 instructions).
-pub fn disassemble_function(path: str, symbol: str) -> FunctionDisasmReport needs { std.sys.Process } {
+/// Pure-Blood ELF64 function disassembler & Pseudo-C lifter by symbol name (zero external `objdump` required).
+pub fn disassemble_function(path: str, symbol: str) -> FunctionDisasmReport needs { std.sys.Fs } {
     let sym = symbol.trim()
     if sym.is_empty() {
         return FunctionDisasmReport { path: path.clone(), symbol: "", ok: false, detail: "symbol_required" }
     }
-    let cmd = std.sys.Command {
-        program: "objdump",
-        args: ["-d", "-C", "--disassemble=${sym}", path.clone()],
-        cwd: "",
-        stdout: .Capture,
-        stderr: .Capture,
-        timeout_ns: 15_000_000_000,
+    let raw = match (try std.sys.Fs.read_regular_bounded(path, 33_554_432)) {
+        .Ok(b) => b
+        .Err(_) => return FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: "io_error" }
     }
-    match (try std.sys.Process.run_status(cmd)) {
-        .Ok(out) if out.status is .Code { code: 0 } => {
-            let lines: Vec<str> = []
-            for line in out.stdout.lines() {
-                let t = line.trim()
-                if t.is_empty() { continue }
-                lines.push(t)
-                if lines.len() >= 120 { break }
-            }
-            FunctionDisasmReport {
-                path: path.clone(),
-                symbol: sym,
-                ok: !lines.is_empty(),
-                lines,
-                detail: if lines.is_empty() { "symbol_not_found" } else { "ok" },
+    let data = raw.view_of()
+    if data.len() < 64 || data[0] != 0x7f || data[1] != 'E' || data[2] != 'L' || data[3] != 'F' || data[4] != 2 {
+        return FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: "not_elf64" }
+    }
+    let e_shoff = u64_le(data, 40)
+    let e_shentsize = u16_le(data, 58)
+    let e_shnum = u16_le(data, 60)
+    let found_off: u64 = 0
+    let found = false
+
+    if e_shoff > 0 && e_shentsize >= 64 && e_shnum > 0 && e_shnum <= 4096 {
+        for i in 0..e_shnum {
+            if found { break }
+            let hdr = e_shoff + i * e_shentsize
+            if hdr + 64 > data.len() { break }
+            let sh_type = u32_le(data, hdr + 4)
+            if sh_type != 2 && sh_type != 11 { continue }
+            let sh_offset = u64_le(data, hdr + 24)
+            let sh_size = u64_le(data, hdr + 32)
+            let sh_link = u32_le(data, hdr + 40)
+            if sh_link >= e_shnum || sh_offset + sh_size > data.len() { continue }
+            let str_off = u64_le(data, e_shoff + sh_link * e_shentsize + 24)
+            let pos = sh_offset
+            while pos + 24 <= sh_offset + sh_size {
+                let st_name = u32_le(data, pos)
+                let st_shndx = u16_le(data, pos + 6)
+                let st_value = u64_le(data, pos + 8)
+                if st_name > 0 && st_shndx > 0 && st_shndx < e_shnum && str_off + st_name < data.len() {
+                    let nm = read_cstr(data, str_off + st_name, 128)
+                    if nm == sym || nm.contains(sym) {
+                        let sec_hdr = e_shoff + st_shndx * e_shentsize
+                        if sec_hdr + 64 <= data.len() {
+                            let sec_addr = u64_le(data, sec_hdr + 16)
+                            let sec_off = u64_le(data, sec_hdr + 24)
+                            if st_value >= sec_addr {
+                                found_off = sec_off + (st_value - sec_addr)
+                                found = true
+                                break
+                            }
+                        }
+                    }
+                }
+                pos += 24
             }
         }
-        .Ok(out) => FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: out.stderr.trim() }
-        .Err(_) => FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: "objdump_spawn_failed" }
+    }
+    if !found || found_off >= data.len() {
+        return FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: "symbol_not_found" }
+    }
+    let lifted = blood_craft_anything.pseudo_lifter.lift_x86_64_bytes(path, data, found_off, 64)
+    let lines: Vec<str> = []
+    for ins in lifted.instructions {
+        lines.push("0x${ins.offset}: ${ins.mnemonic} ${ins.operands}  ; ${ins.pseudo}")
+    }
+    FunctionDisasmReport {
+        path: path.clone(),
+        symbol: sym,
+        ok: !lines.is_empty(),
+        lines,
+        detail: "pure_blood_x86_64_lifter",
     }
 }
 
-test "native_re parses synthetic ELF64 section headers and runs symbol/disasm hooks" {
-    // Construct a minimal 192-byte ELF64 LE with 2 section headers (null + .shstrtab)
+test "native_re parses synthetic ELF64 section headers, dynamic libs, and symbols in pure Blood" {
+    // Construct a minimal 256-byte ELF64 LE with 2 section headers (null + .shstrtab)
     let buf: Vec<u8> = Vec.filled(256, 0)
     buf[0] = 0x7f; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F'; buf[4] = 2; buf[5] = 1; buf[6] = 1
     // e_entry = 0x401000
@@ -268,7 +310,8 @@ test "native_re parses synthetic ELF64 section headers and runs symbol/disasm ho
     assert rep.section_count == 2
     assert rep.sections[1].name == ".shstrtab"
 
-    provide { std.sys.Process.Test } {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write_atomic("/fake.elf", buf.view_of())?
         let s = extract_native_symbols("/fake.elf", "", 10)
         assert s.ok
         let d = disassemble_function("/fake.elf", "main")
