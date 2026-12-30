@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <filter id="bs-ink" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.025 0.035" numOctaves="2" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#EDECE7" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="crimsonGlow" cx="76%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#DC1F3A" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#80031F" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#090909" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#DC1F3A" stop-opacity="0.15"/>
+      <stop offset="50%" stop-color="#FF4157" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#DC1F3A" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="monolith" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1113"/>
+      <stop offset="100%" stop-color="#0B0B0B"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="900" fill="#090909"/>
+  <rect width="1600" height="900" fill="url(#grid)"/>
+  <rect width="1600" height="900" fill="url(#crimsonGlow)"/>
+
+  <!-- Outer chamfered frame -->
+  <polygon points="36,36 1528,36 1564,72 1564,864 72,864 36,828" fill="none" stroke="#EDECE7" stroke-opacity="0.16" stroke-width="1.5"/>
+
+  <!-- Top status bar -->
+  <text x="86" y="100" fill="#FFDDD4" fill-opacity="0.72" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="16" letter-spacing="3">BLOOD v0.0.26 · ZERO GC · ZERO UNSAFE · MCP 2024-11-05</text>
+  <polygon points="1276,78 1496,78 1510,92 1510,114 1290,114 1276,100" fill="#80031F" fill-opacity="0.55" stroke="#FF4157" stroke-width="1"/>
+  <text x="1393" y="101" text-anchor="middle" fill="#FFDDD4" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="14" font-weight="700" letter-spacing="2">RELEASE v2.0.0</text>
+
+  <!-- Left editorial typography -->
+  <g filter="url(#bs-ink)">
+    <rect x="86" y="218" width="120" height="6" fill="#DC1F3A"/>
+    <text x="84" y="318" fill="#EDECE7" font-family="-apple-system, BlinkMacSystemFont, 'IBM Plex Sans', sans-serif" font-size="88" font-weight="800" letter-spacing="-2">BLOOD CRAFT</text>
+    <text x="84" y="408" fill="#FF4157" font-family="-apple-system, BlinkMacSystemFont, 'IBM Plex Sans', sans-serif" font-size="88" font-weight="800" letter-spacing="-2">ANYTHING</text>
+  </g>
+  <text x="88" y="474" fill="#EDECE7" fill-opacity="0.88" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="22" letter-spacing="1.5">STUDY ANY SOFTWARE · REBUILD NATIVELY IN BLOOD</text>
+  <text x="88" y="520" fill="#A3A09B" font-family="-apple-system, BlinkMacSystemFont, 'IBM Plex Sans', sans-serif" font-size="22">Evidence-first reverse engineering, pure-Blood static parsers, SARIF 2.1.0,</text>
+  <text x="88" y="552" fill="#A3A09B" font-family="-apple-system, BlinkMacSystemFont, 'IBM Plex Sans', sans-serif" font-size="22">checksec hardening, and clean-room native Blood reconstruction.</text>
+
+  <!-- Metric pills -->
+  <g font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="15" font-weight="700">
+    <polygon points="88,616 266,616 278,628 278,668 100,668 88,656" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="183" y="648" text-anchor="middle" fill="#EDECE7">56 TOOLS / 18 SETS</text>
+
+    <polygon points="296,616 468,616 480,628 480,668 308,668 296,656" fill="#111111" stroke="#DC1F3A" stroke-opacity="0.65"/>
+    <text x="388" y="648" text-anchor="middle" fill="#FFDDD4">CHECKSEC A (100)</text>
+
+    <polygon points="498,616 676,616 688,628 688,668 510,668 498,656" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="593" y="648" text-anchor="middle" fill="#EDECE7">1.8 MB ELF64</text>
+
+    <polygon points="706,616 862,616 874,628 874,668 718,668 706,656" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="790" y="648" text-anchor="middle" fill="#6FD18E">0 UNSAFE</text>
+  </g>
+
+  <!-- Right architectural prism schematic -->
+  <!-- Input target cards -->
+  <g font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="13" text-anchor="middle">
+    <polygon points="920,220 1138,220 1150,232 1150,274 932,274 920,262" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="1035" y="252" fill="#EDECE7">ELF64 · PE32+ · MACH-O</text>
+
+    <polygon points="920,296 1138,296 1150,308 1150,350 932,350 920,338" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="1035" y="328" fill="#EDECE7">WASM · DEX · JAVA · .NET</text>
+
+    <polygon points="920,372 1138,372 1150,384 1150,426 932,426 920,414" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="1035" y="404" fill="#EDECE7">GGUF · SAFETENSORS</text>
+
+    <polygon points="920,448 1138,448 1150,460 1150,502 932,502 920,490" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="1035" y="480" fill="#EDECE7">PCAP · ASAR · FIRMWARE</text>
+
+    <polygon points="920,524 1138,524 1150,536 1150,578 932,578 920,566" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
+    <text x="1035" y="556" fill="#EDECE7">GODOT · UNITY · UNREAL</text>
+  </g>
+
+  <!-- Crimson laser convergence beams -->
+  <g stroke="url(#beam)" stroke-width="2" fill="none">
+    <line x1="1150" y1="247" x2="1226" y2="399"/>
+    <line x1="1150" y1="323" x2="1226" y2="399"/>
+    <line x1="1150" y1="399" x2="1226" y2="399"/>
+    <line x1="1150" y1="475" x2="1226" y2="399"/>
+    <line x1="1150" y1="551" x2="1226" y2="399"/>
+  </g>
+
+  <!-- Native Blood Monolith -->
+  <polygon points="1226,232 1476,232 1506,262 1506,574 1256,574 1226,544" fill="url(#monolith)" stroke="#DC1F3A" stroke-width="2"/>
+  <polygon points="1244,250 1468,250 1488,270 1488,556 1264,556 1244,536" fill="none" stroke="#EDECE7" stroke-opacity="0.14" stroke-width="1"/>
+  <g filter="url(#bs-ink)">
+    <path d="M1366 292 L1404 352 C1414 368 1409 394 1388 406 L1366 416 L1344 406 C1323 394 1318 368 1328 352 Z" fill="#DC1F3A"/>
+    <polygon points="1366,320 1384,352 1366,374 1348,352" fill="#090909"/>
+  </g>
+  <text x="1366" y="462" text-anchor="middle" fill="#EDECE7" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="18" font-weight="700" letter-spacing="2">NATIVE BLOOD</text>
+  <text x="1366" y="490" text-anchor="middle" fill="#FFDDD4" fill-opacity="0.75" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="13">check · lint · test · build</text>
+  <text x="1366" y="516" text-anchor="middle" fill="#6FD18E" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="13">GRADE A · 0 LINT · 0 DEAD</text>
+
+  <!-- Footer strip -->
+  <line x1="86" y1="766" x2="1514" y2="766" stroke="#EDECE7" stroke-opacity="0.14"/>
+  <text x="88" y="810" fill="#A3A09B" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="16">$ blood-craft-anything pipeline ./target ./rebuilt-in-blood</text>
+  <text x="1512" y="810" text-anchor="end" fill="#FF4157" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="16" font-weight="700">github.com/forgoneops/blood-craft-anything</text>
+</svg>

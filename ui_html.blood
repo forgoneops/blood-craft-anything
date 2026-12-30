@@ -12,16 +12,20 @@ pub fn index_html() -> str {
 <style>
 :root {
   color-scheme: dark;
-  --bg: #0B0D0B;
-  --panel: #121512;
-  --recessed: #0A0C0A;
-  --ink: #EDE7DC;
-  --mut: #9BA294;
-  --dim: #666F61;
-  --accent: #D69E5C;
-  --ok: #7FB38A;
-  --danger: #D96B6B;
-  --rim: rgba(237, 231, 220, 0.12);
+  --bg: #090909;
+  --panel: #111111;
+  --recessed: #0C0C0C;
+  --ink: #EDECE7;
+  --mut: #A3A09B;
+  --dim: #66635E;
+  --accent: #DC1F3A;
+  --accent-hi: #FF4157;
+  --crimson-deep: #80031F;
+  --blush: #FFDDD4;
+  --ok: #6FD18E;
+  --danger: #FF4057;
+  --rim: rgba(237, 236, 231, 0.14);
+  --rim-red: rgba(220, 31, 58, 0.42);
   --cut-xs: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 5px 100%, 0 calc(100% - 5px));
   --cut-sm: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
   --cut-lg: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 13px 100%, 0 calc(100% - 13px));
@@ -29,41 +33,45 @@ pub fn index_html() -> str {
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "IBM Plex Sans", system-ui, sans-serif;
 }
 * { box-sizing: border-box; border-radius: 0 !important; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 13.5px; line-height: 1.55; }
-.shell { display: grid; grid-template-columns: 244px 1fr; min-height: 100vh; }
-.sidebar { background: #0D100D; border-right: 1px solid var(--rim); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 13.5px; line-height: 1.55; background-image: radial-gradient(circle at 88% 8%, rgba(220, 31, 58, 0.10), transparent 36%), linear-gradient(rgba(237, 236, 231, 0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(237, 236, 231, 0.025) 1px, transparent 1px); background-size: 100% 100%, 36px 36px, 36px 36px; }
+.shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+.sidebar { background: #0B0B0B; border-right: 1px solid var(--rim); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
 .brand { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; margin-bottom: 10px; border-bottom: 1px solid var(--rim); }
-.mark { width: 28px; height: 28px; background: var(--accent); color: #0B0D0B; display: grid; place-items: center; font-family: var(--mono); font-weight: 800; clip-path: var(--cut-xs); }
-.brand-t { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; }
-.brand-s { font-size: 11px; color: var(--mut); display: block; }
-.nav { background: transparent; border: none; color: var(--mut); text-align: left; padding: 9px 11px; min-height: 36px; cursor: pointer; font: inherit; font-weight: 500; clip-path: var(--cut-sm); }
-.nav:hover { color: var(--ink); background: rgba(214, 158, 92, 0.08); }
-.nav.active { color: var(--ink); background: rgba(214, 158, 92, 0.18); font-weight: 600; border-left: 2px solid var(--accent); }
+.mark { width: 30px; height: 30px; background: var(--accent); color: var(--ink); display: grid; place-items: center; font-family: var(--mono); font-weight: 800; letter-spacing: 0.04em; clip-path: var(--cut-xs); filter: url(#bs-ink); }
+.brand-t { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--ink); }
+.brand-s { font-size: 11px; color: var(--blush); opacity: 0.72; display: block; font-family: var(--mono); }
+.nav { background: transparent; border: none; color: var(--mut); text-align: left; padding: 9px 11px; min-height: 36px; cursor: pointer; font: inherit; font-weight: 500; clip-path: var(--cut-sm); transition: background 120ms ease, color 120ms ease; }
+.nav:hover { color: var(--ink); background: rgba(220, 31, 58, 0.10); }
+.nav.active { color: var(--ink); background: rgba(220, 31, 58, 0.22); font-weight: 600; border-left: 2px solid var(--accent-hi); }
 .stage { padding: 26px 32px 54px; max-width: 1380px; width: 100%; margin: 0 auto; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
 .topbar h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.02em; }
 .card { background: var(--panel); border: 1px solid var(--rim); padding: 18px 20px; margin-bottom: 16px; clip-path: var(--cut-lg); }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--rim); }
-.card h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.card h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .cols-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 input, textarea, select { background: var(--recessed); border: 1px solid var(--rim); color: var(--ink); padding: 7px 11px; min-height: 36px; font: inherit; clip-path: var(--cut-xs); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent-hi); }
 textarea { width: 100%; min-height: 80px; }
-button.primary { background: var(--accent); color: #0B0D0B; border: none; padding: 7px 15px; min-height: 36px; font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer; clip-path: var(--cut-sm); }
-button.ghost { background: var(--recessed); color: var(--mut); border: 1px solid var(--rim); padding: 7px 13px; min-height: 36px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; cursor: pointer; clip-path: var(--cut-sm); }
-button.ghost:hover { border-color: var(--accent); color: var(--ink); }
+button.primary { background: var(--accent); color: var(--ink); border: 1px solid var(--accent-hi); padding: 7px 15px; min-height: 36px; font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; clip-path: var(--cut-sm); transition: background 120ms ease; }
+button.primary:hover { background: var(--accent-hi); }
+button.ghost { background: var(--recessed); color: var(--mut); border: 1px solid var(--rim); padding: 7px 13px; min-height: 36px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; clip-path: var(--cut-sm); transition: border-color 120ms ease, color 120ms ease; }
+button.ghost:hover { border-color: var(--accent-hi); color: var(--blush); }
 .item { background: var(--recessed); border: 1px solid var(--rim); padding: 11px 13px; margin-top: 8px; clip-path: var(--cut-sm); }
 .mono { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
 .muted { color: var(--mut); font-size: 12px; }
+.stamp { display: inline-block; padding: 2px 7px; border: 1px solid var(--rim-red); color: var(--blush); background: rgba(128, 3, 31, 0.35); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; clip-path: var(--cut-xs); }
 .pane { display: none; }
 .pane.active { display: block; }
 @media (max-width: 900px) { .shell { grid-template-columns: 1fr; } .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; } .cols-2 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bs-ink" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <div class="shell">
   <aside class="sidebar">
-    <div class="brand"><div class="mark">BC</div><div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · Native</span></div></div>
+    <div class="brand"><div class="mark">BC</div><div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v2.0</span></div></div>
     <button class="nav active" data-tab="study">01 Study &amp; Triage</button>
     <button class="nav" data-tab="inv">02 Investigation</button>
     <button class="nav" data-tab="build">03 Build in Blood</button>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <filter id="bs-ink" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04 0.05" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.8" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF4157"/>
+      <stop offset="55%" stop-color="#DC1F3A"/>
+      <stop offset="100%" stop-color="#80031F"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#DC1F3A" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#090909" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- 45-deg chamfered obsidian tile -->
+  <polygon points="8,8 214,8 248,42 248,248 42,248 8,214" fill="#090909" stroke="#EDECE7" stroke-opacity="0.24" stroke-width="2"/>
+  <polygon points="18,18 208,18 238,48 238,238 48,238 18,208" fill="url(#glow)" stroke="#DC1F3A" stroke-opacity="0.45" stroke-width="1.2"/>
+  <!-- Subtle technical grid ticks -->
+  <g stroke="#EDECE7" stroke-opacity="0.14" stroke-width="1">
+    <line x1="128" y1="22" x2="128" y2="38"/>
+    <line x1="128" y1="218" x2="128" y2="234"/>
+    <line x1="22" y1="128" x2="38" y2="128"/>
+    <line x1="218" y1="128" x2="234" y2="128"/>
+  </g>
+  <!-- Engraved Blood Droplet + Binary Anvil Crest -->
+  <g filter="url(#bs-ink)">
+    <path d="M128 48 L178 124 C191 144 185 178 158 194 L128 208 L98 194 C71 178 65 144 78 124 Z" fill="url(#crimson)"/>
+    <!-- Precision binary core cut inside droplet -->
+    <polygon points="128,84 154,128 142,158 114,158 102,128" fill="#090909"/>
+    <polygon points="128,98 142,126 128,144 114,126" fill="#EDECE7"/>
+    <!-- Forging bars -->
+    <rect x="86" y="172" width="84" height="6" fill="#090909"/>
+    <rect x="96" y="174" width="64" height="2" fill="#FFDDD4"/>
+  </g>
+</svg>

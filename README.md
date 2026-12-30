@@ -1,72 +1,95 @@
 <p align="center">
-  <img src="assets/banner.jpg" alt="Blood Craft Anything — Study Any Software, Rebuild Natively in Blood" width="100%" />
+  <img src="assets/logo-icon.png" width="112" height="112" alt="Blood Craft Anything emblem: a crimson blood-drop binary crest on a 45-degree chamfered obsidian tile" />
+</p>
+
+<h1 align="center">Blood Craft Anything</h1>
+
+<p align="center">
+  <b>See how any binary, package, firmware, game or AI model works, then rebuild your own version natively in Blood; an open-source, clean-room reverse-engineering engine in pure Blood.</b><br>
+  Point it at a target, record evidence-backed findings with mandatory citations,<br>
+  scaffold and compile a native Blood reconstruction, and verify parity and hardening automatically.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v2.0.0-D69E5C?style=flat-square" alt="v2.0.0" />
-  <img src="https://img.shields.io/badge/language-Blood%20v0.0.26-D65359?style=flat-square" alt="Blood v0.0.26" />
-  <img src="https://img.shields.io/badge/tools-56%20MCP%20%2B%20CLI-D69E5C?style=flat-square" alt="56 MCP + CLI Tools" />
-  <img src="https://img.shields.io/badge/MCP-2024--11--05-7FB38A?style=flat-square" alt="MCP 2024-11-05" />
-  <img src="https://img.shields.io/badge/unsafe-0%20blocks-7FB38A?style=flat-square" alt="Zero Unsafe" />
-  <img src="https://img.shields.io/badge/license-Apache--2.0-9BA294?style=flat-square" alt="Apache-2.0" />
+  <img alt="100% Blood" src="https://img.shields.io/badge/100%25-Blood%20v0.0.26-DC1F3A?style=flat-square">
+  <img alt="56 MCP + CLI Tools" src="https://img.shields.io/badge/tools-56%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
+  <img alt="MCP 2024-11-05" src="https://img.shields.io/badge/MCP-2024--11--05-163020?style=flat-square&color=2E8B57">
+  <img alt="Checksec Grade A" src="https://img.shields.io/badge/checksec-Grade%20A%20(100)-2E8B57?style=flat-square">
+  <img alt="Zero Unsafe" src="https://img.shields.io/badge/unsafe-0%20blocks-3a3a3a?style=flat-square">
+  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
 </p>
 
-# Blood Craft Anything
+<p align="center">
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#clean-room-or-deep">Clean room or Deep</a> ·
+  <a href="#built-for-agents">Built for agents</a> ·
+  <a href="#under-the-hood">Under the hood</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#status">Status</a>
+</p>
 
-A standalone, zero-GC native reverse-engineering, evidence-first software investigation, and **Build-in-Blood** reconstruction workbench written in [Blood](https://github.com/anomalyco/blood) — inspired by [Craft Anything](https://github.com/forgoneops/craft-anything).
+<br>
 
-**Study any software -> Record evidence-backed findings -> Export Markdown/SARIF 2.1.0 -> Rebuild natively in Blood -> Verify parity, checksec & hardening.**
+<p align="center">
+  <img src="assets/promo.gif" alt="Blood Craft Anything promotional walkthrough: hero overview, 4-stage Clean Room pipeline, and live Blood-styled Workbench UI" width="100%">
+  <br>
+  <sub><b>Blood Craft Anything v2.0.0:</b> Study any target, record cited evidence, rebuild natively in Blood, and verify parity &amp; hardening. (<a href="assets/promo.mp4">Download 1080p/720p MP4</a>)</sub>
+</p>
 
-```mermaid
-flowchart LR
-  Target["Shipped Target\n(ELF / PE / Mach-O / WASM / APK / DEX / ASAR / SQLite / PCAP / Java / .NET / GGUF / Safetensors / Godot / Unity / Unreal)"] --> Study["L0-L1 Study Engine\n(Pure-Blood Parsers, x86_64/ARM64 Scan, Carving, Checksec, Runtime, IOCs)"]
-  Study --> Evidence["L0 Evidence Ledger\n(Observed / Derived / Inferred + ev-* Citations + SARIF 2.1.0)"]
-  Evidence --> Build["L3 Build in Blood v2\n(SPEC.md + package.blood + spec.blood + main.blood + Agent CLI)"]
-  Build --> Check["L1-L2 Verification\n(blood check/lint/test/build + Oracle Diff + checksec + reaproof)"]
-  Check --> Ready["Hardened Native Blood Binary"]
-```
+<br>
 
-## Why Blood Craft Anything v2.0.0
+<table>
+  <tr>
+    <td width="25%" valign="top">
+      <h3>Study anything</h3>
+      Binaries, mobile apps, firmware, game archives, packet captures and AI models: 100% pure-Blood static parsers reveal how they are built, with explicit byte coverage behind every answer.
+    </td>
+    <td width="25%" valign="top">
+      <h3>Rebuild in Blood</h3>
+      <code>build-blood</code> and <code>pipeline</code> generate a clean, multi-module Blood project (<code>package.blood</code>, <code>spec.blood</code>, <code>main.blood</code>, <code>SPEC.md</code>), optionally drive Claude, Codex or Grok, and compile to a single zero-GC native binary.
+    </td>
+    <td width="25%" valign="top">
+      <h3>Checked, not guessed</h3>
+      Every finding requires an <code>ev-*</code> citation and typed <code>ClaimKind</code>. Rebuilds are automatically verified with <code>blood check</code>, <code>blood lint</code>, <code>blood test</code>, differential <code>oracle_diff</code>, <code>checksec</code> and <code>reaproof</code>.
+    </td>
+    <td width="25%" valign="top">
+      <h3>Agent-ready MCP</h3>
+      56 tools across 18 dynamic toolsets, each one both a CLI subcommand and a spec-compliant <b>MCP 2024-11-05</b> tool with JSON Schema, object arguments, and <code>evidence://</code> resources.
+    </td>
+  </tr>
+</table>
 
-| Dimension | Original Craft Anything (Rust) | Blood Craft Anything v2.0.0 (Blood) |
-|---|---|---|
-| Binary footprint & safety | ~320k LOC Rust + egui desktop stack | Single 1.8 MB native ELF64 binary (PIE + NX + Full RELRO + Canary = Checksec `A`), zero GC, `0` unsafe blocks |
-| Static parsers | Rust + external RE wrappers | 100% pure-Blood zero-dep parsers: ELF64, PE32+, Mach-O 64, DEX, WASM Imports/Exports, ZIP/APK, Electron ASAR, PCAP/PCAPNG, Java `.class`, .NET CLR, Python `.pyc`, GGUF & Safetensors AI models, Godot `.pck` / UnityFS / Unreal `.pak`, Apple `bplist00`, JS SourceMap v3, x86_64 & ARM64 scanners, binwalk-style firmware carver |
-| Binary hardening | External / manual | Built-in pure-Blood **`checksec`** (PIE, NX, Partial/Full RELRO, Canary, FORTIFY) + **`reaproof`** leak grader + PEM/DER/Authenticode/Apple CodeSign detector |
-| Epistemic & CI rigor | Markdown reports | Typed `ClaimKind` (`Observed`/`Derived`/`Inferred`), mandatory `ev-*` citation gating, explicit byte coverage, **SARIF 2.1.0** export |
-| MCP server | Custom / desktop-coupled | Spec-compliant **MCP 2024-11-05** stdio server (`initialize`, `ping`, `tools/list` with `inputSchema`, `tools/call` with JSON object args, `notifications/tools/list_changed`, `evidence://` resources) |
-| Reconstruction target | External language scaffolding | Native **Build-in-Blood v2**: multi-module Blood project (`package.blood`, `spec.blood`, `main.blood`, `SPEC.md`, `.gitignore`) auto-verified by `blood check`, `blood lint`, `blood test`, `blood build`, and `reaproof` |
+<br>
 
-## Architecture (L0–L6 Layered Engine, 24 `.blood` modules)
+## How it works
 
-| Layer | Module | Capabilities |
-|---|---|---|
-| L0 | `evidence.blood` | Evidence-first working memory (`Brief`, `PlanStep`, `Hypothesis`, `Finding`, `Unknown`, `Journal`, `Handoff`), typed `ClaimKind`, mandatory `ev-*` citation enforcement, atomic JSON persistence, Markdown & **SARIF 2.1.0** report generators |
-| L0 | `formats.blood` | Pure-Blood magic-byte inspector (`ELF64/32`, `PE/COFF`, `Mach-O/Fat`, `WASM`, `APK`, `ZIP`, `ASAR`, `SQLite3`, `PDF`, `Image`, `GZIP/ZSTD`), integer milli-bit Shannon entropy (`packed_suspect >= 7200`), FNV-1a fingerprint, tagged string extractor |
-| L1 | `native_re.blood` | Pure-Blood **ELF64 section header table** parser (`.shstrtab`, virtual addresses, flags `W/A/X`, per-section entropy), `NEEDED` dynamic libs, demangled symbols (`nm -C`), and disassembly (`objdump -d -C`) |
-| L1 | `disasm_native.blood` | Pure-Blood **x86_64** (`endbr64`, `push rbp; mov rbp, rsp`, `call rel32`, `syscall`, `ret`) & **ARM64/AArch64** (`stp x29, x30`, `bl`, `svc #0`, `ret`) scanners + optional `analyzeHeadless` Ghidra bridge |
-| L1 | `pe_macho.blood` | Pure-Blood **Windows PE32/PE32+** section/subsystem/entropy parser and **Apple Mach-O 64-bit** `LC_SEGMENT_64` + `LC_LOAD_DYLIB` parser |
-| L1 | `dex_mobile.blood` | Pure-Blood **Android Dalvik (`.dex`)** header & table counts parser |
-| L1 | `dotnet_jvm.blood` | Pure-Blood **Java `.class`** (`0xCAFEBABE`, JVM release, UTF-8 constant pool) & **.NET CLR** PE `DataDirectory[14]` detector |
-| L1 | `ai_game_formats.blood` | Pure-Blood **GGUF** & **Safetensors** AI model inspector, **Godot `.pck`** / **UnityFS** / **Unreal `.pak`** game archive inspector, and **Python `.pyc`** (3.8–3.13) parser |
-| L1 | `runtime_smap.blood` | Pure-Blood runtime/packer fingerprinter (**Go, Rust, Blood, Swift, Bun SEA, Node SEA, PyInstaller, UPX, Electron Fuses**), **JS Source Map v3** leak inspector, and **Apple `bplist00`** parser |
-| L1 | `security_checksec.blood` | Pure-Blood ELF64 **`checksec`** (PIE, NX, Partial/Full RELRO, Stack Canary, FORTIFY) and **PEM / ASN.1 DER / Authenticode / Apple CodeSignature** detector |
-| L1 | `firmware_wasm.blood` | Pure-Blood `binwalk`-style **embedded container carver** (ELF, ZIP, ZSTD, SquashFS, uImage, PNG, PDF, SQLite3, PEM) + deep **WebAssembly** Import/Export decoder |
-| L1 | `pcap_net.blood` | Pure-Blood classic **PCAP** & **PCAPNG** packet capture parser extracting IPv4 TCP/UDP flows and HTTP `Host:` headers |
-| L1 | `hex_search.blood` | Paged hex dump (`hexdump`) and wildcard hex byte-signature scanner (`byte-search`) |
-| L1 | `archives_db.blood` | Pure-Blood **ZIP/APK/JAR/IPA**, **Electron `.asar`**, and read-only **SQLite3** schema inspector |
-| L1 | `js_web.blood` | JS/TS/Electron endpoint, IPC channel, and secret scanner |
-| L1 | `analysis.blood` | Target triage, paged string search with explicit byte coverage, two-target diffing, and `rebuild_check` parity scorer |
-| L1 | `ioc_bridges.blood` | Pure-Blood IOC & crypto-constant extractor (`URLs`, `IPv4`, `emails`, `PEM`, `AES_SBOX`, `SHA256_H0`), 12-engine PATH prober, and optional `rizin`/`r2` bridge |
-| L1 | `har_taste.blood` | `.har` traffic-to-binary URL attribution, `extract-taste` design tokens, and Mermaid binary dependency graph |
-| L2 | `oracle_harden.blood` | Differential **Oracle** (`oracle`) and **`reaproof`** self-hardening audit (`0..100`, `A..F`) |
-| L2 | `clean_room.blood` | Default-on **Clean Room** boundary + strict `--read-root` / `--write-root` path containment |
-| L3 | `builder.blood` | **Build in Blood v2**: multi-module Blood project generator + `blood check`/`lint`/`test`/`build` + parity + `reaproof` |
-| L4 | `engine.blood` | Unified `ToolSpec` registry (**56 tools across 18 dynamic toolsets**) shared by CLI, MCP, and Web UI |
-| L5 | `mcp.blood` | Spec-compliant **MCP 2024-11-05** JSON-RPC 2.0 stdio server |
-| L6 | `server.blood` + `ui_html.blood` + `main.blood` | Loopback HTTP Workbench UI (`http://127.0.0.1:4174`, Apple HIG + 45° cut corners, zero `innerHTML`, `Ctrl+1..5` shortcuts, MCP config snippet) and full CLI |
+Point Blood Craft Anything at a target and run the four-stage clean-room pipeline from the CLI, the local Workbench UI, or any MCP-compatible coding agent:
 
-## Drop-In MCP Config (Claude Code · Codex · Cursor · Antigravity)
+1. **Study:** inspect the original with zero-dependency Blood parsers (ELF64, PE32+, Mach-O 64, x86_64/ARM64 machine code, WASM, DEX, Java `.class`, .NET CLR, Python `.pyc`, GGUF/Safetensors, Godot/Unity/Unreal, PCAP/PCAPNG, Electron ASAR, SQLite3, firmware carving).
+2. **Evidence:** record durable `Brief`, `Plan`, `Hypotheses`, `Findings` (strictly gated on `ev-*` evidence records), `Unknowns`, and export Markdown or **SARIF 2.1.0** for CI/GitHub Code Scanning.
+3. **Build in Blood:** scaffold a clean-room multi-module Blood project with `SPEC.md`, optionally invoke `claude`, `codex`, or `grok` to expand the implementation, and compile natively.
+4. **Verify:** score feature parity (`rebuild_check`), diff live execution stdout/stderr/exit/latency (`oracle_diff`), audit ELF64 hardening (`checksec`), and grade secret/debug-path hygiene (`reaproof`).
+
+<p align="center">
+  <img src="assets/workflow-showcase.png" alt="Four-stage Clean Room pipeline: 01 Study, 02 Evidence, 03 Build in Blood, 04 Verify" width="100%">
+  <br>
+  <sub><b>Four verified stages:</b> Study → Evidence → Build in Blood → Verify.</sub>
+</p>
+
+## Clean room or Deep
+
+- **Clean room** (default): refuses reading target internals until explicitly unlocked. Tools that inspect target bytes return `403 clean_room` and explain how to enable Deep mode. Strict `--read-root` and `--write-root` path containment prevents agents from escaping your authorized workspace.
+- **Deep** (`--deep` or toggle in the Workbench sidebar): unlocks all 56 inspection, carving, disassembly, checksec, oracle, and Build-in-Blood tools for authorized local analysis.
+
+<p align="center">
+  <img src="assets/workbench-ui.png" alt="Blood Craft Anything local Workbench UI: obsidian and crimson design inspired by blood-lang.org with 45-degree chamfered panels and quick-action triage tools" width="100%">
+  <br>
+  <sub><b>Local Workbench UI (<code>http://127.0.0.1:4174</code>):</b> zero <code>innerHTML</code>, loopback host/origin guards, <code>Ctrl+1..5</code> navigation, Markdown &amp; SARIF 2.1.0 export.</sub>
+</p>
+
+## Built for agents
+
+Every tool is simultaneously a CLI subcommand, an HTTP Workbench action, and a spec-compliant **MCP 2024-11-05** stdio tool. Drop Blood Craft Anything straight into Claude Code, Codex, Cursor, or Antigravity:
 
 ```json
 {
@@ -79,38 +102,58 @@ flowchart LR
 }
 ```
 
-## Quick Start
+```sh
+blood-craft-anything doctor                                   # check version, 56 tools, and host RE engines
+blood-craft-anything mcp --deep --all-tools                   # serve MCP 2024-11-05 over stdio
+blood-craft-anything pipeline ./target ./rebuilt-in-blood     # study -> scaffold -> check/lint/test/build -> reaproof
+```
+
+## Under the hood
+
+A single **1.8 MB native ELF64 binary** written in [Blood v0.0.26](https://blood-lang.org/) (`0` garbage collector, `0` unsafe blocks, `0` lint warnings, `0` dead code, **Checksec Grade A: PIE + NX + Full RELRO + Stack Canary + FORTIFY**).
+
+| Layer | Modules | Capabilities |
+|---|---|---|
+| **L0 Core & Formats** | `evidence.blood`, `formats.blood` | Evidence ledger (`Observed`/`Derived`/`Inferred`, mandatory `ev-*` citations), atomic JSON persistence, Markdown & **SARIF 2.1.0**, magic-byte detection, milli-bit Shannon entropy, FNV-1a fingerprinting |
+| **L1 Native & Machine Code** | `native_re.blood`, `disasm_native.blood`, `pe_macho.blood`, `hex_search.blood` | ELF64 section/entropy parser, Windows PE32/PE32+, Apple Mach-O 64, pure-Blood **x86_64** & **ARM64** prologue/call/syscall scanners, `nm -C`, `objdump -d -C`, Ghidra/Rizin bridges, hex dump & wildcard byte search |
+| **L1 Managed, Mobile & AI** | `dex_mobile.blood`, `dotnet_jvm.blood`, `ai_game_formats.blood`, `runtime_smap.blood` | Android `.dex`, Java `.class`, .NET CLR, Python `.pyc`, **GGUF & Safetensors** AI models, **Godot `.pck` / UnityFS / Unreal `.pak`**, Go/Rust/Blood/Swift/Bun/Node-SEA/PyInstaller/UPX/Electron Fuses fingerprinter, JS SourceMap v3, Apple `bplist00` |
+| **L1 Archives, Web & Net** | `archives_db.blood`, `js_web.blood`, `firmware_wasm.blood`, `pcap_net.blood`, `har_taste.blood`, `ioc_bridges.blood` | ZIP/APK/JAR, Electron `.asar`, read-only SQLite3, JS/IPC scanner, `binwalk`-style firmware carver, WASM Import/Export decoder, **PCAP/PCAPNG**, `.har` URL attribution, `extract-taste` design tokens, Mermaid dependency graph, IOC & AES/SHA-256 crypto constants |
+| **L2 Security & Oracle** | `clean_room.blood`, `oracle_harden.blood`, `security_checksec.blood` | Default-on Clean Room + `--read-root` boundary, differential `oracle_diff`, `reaproof` leak grader, pure-Blood ELF64 **`checksec`**, PEM/DER/Authenticode/Apple CodeSign detector |
+| **L3–L6 Builder, MCP & UI** | `builder.blood`, `engine.blood`, `mcp.blood`, `server.blood`, `ui_html.blood`, `main.blood` | Multi-module **Build-in-Blood v2**, 56-tool unified registry across 18 toolsets, MCP 2024-11-05 stdio server, hardened loopback Workbench UI, full CLI |
+
+## Get started
+
+Requires [Blood](https://blood-lang.org/) **v0.0.26** (`curl -fsSL https://blood-lang.org/install.sh | sh`).
 
 ```sh
-# Verify & build from source (Blood v0.0.26)
+git clone https://github.com/forgoneops/blood-craft-anything && cd blood-craft-anything
 blood pkg lock
-blood check
-blood lint
-blood lint --dead --entry blood_craft_anything.main
-blood test
+blood check && blood lint && blood lint --dead --entry blood_craft_anything.main && blood test
 blood build -o blood-craft-anything
+```
 
-# Native Reverse-Engineering CLI (56 tools / 18 toolsets)
+Run reverse-engineering and reconstruction commands directly:
+
+```sh
 ./blood-craft-anything doctor
-./blood-craft-anything checksec /path/to/elf64
-./blood-craft-anything runtime /path/to/binary
+./blood-craft-anything checksec ./blood-craft-anything
+./blood-craft-anything runtime ./blood-craft-anything
+./blood-craft-anything x86-scan /path/to/elf64
 ./blood-craft-anything ai-model /path/to/model.gguf
 ./blood-craft-anything game-archive /path/to/game.pck
-./blood-craft-anything sourcemap /path/to/app.js.map
-./blood-craft-anything pyc /path/to/module.pyc
-./blood-craft-anything bplist /path/to/Info.plist
-./blood-craft-anything certs /path/to/signed.bin
-./blood-craft-anything x86-scan /path/to/elf64
 ./blood-craft-anything carve /path/to/firmware.bin
 ./blood-craft-anything pcap /path/to/capture.pcap
 ./blood-craft-anything sarif --data-dir ~/.local/share/blood-craft-anything
-
-# Study -> Build natively in Blood v2 -> Check + Lint + Test + Reaproof
-./blood-craft-anything pipeline /path/to/target ./rebuilt-in-blood
-
-# Local Workbench UI
 ./blood-craft-anything serve --port 4174
 ```
+
+## Status
+
+> [!IMPORTANT]
+> **Release `v2.0.0` (verified on Linux x86_64):**
+> - **24/24 unit & integration tests passing**, `0` lint findings, `0` dead definitions, `0` unsafe blocks.
+> - **56 tools across 18 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the local Workbench UI.
+> - Inspired by [Craft Anything](https://github.com/storytold/craft-anything) and built natively in [Blood](https://blood-lang.org/).
 
 ## License
 

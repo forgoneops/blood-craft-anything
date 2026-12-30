@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 620" width="1600" height="620">
+  <defs>
+    <filter id="bs-ink" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="2" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#EDECE7" stroke-opacity="0.04" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1600" height="620" fill="#090909"/>
+  <rect width="1600" height="620" fill="url(#grid)"/>
+
+  <text x="68" y="82" fill="#FFDDD4" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="15" letter-spacing="3">CLEAN-ROOM PIPELINE · FOUR VERIFIED STAGES</text>
+  <text x="68" y="132" fill="#EDECE7" font-family="-apple-system, BlinkMacSystemFont, 'IBM Plex Sans', sans-serif" font-size="40" font-weight="700" letter-spacing="-1">Study → Evidence → Build in Blood → Verify</text>
+
+  <!-- Card 1 -->
+  <polygon points="68,186 382,186 402,206 402,542 88,542 68,522" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22" stroke-width="1.5"/>
+  <rect x="96" y="218" width="54" height="28" fill="#80031F" stroke="#FF4157" filter="url(#bs-ink)"/>
+  <text x="123" y="237" text-anchor="middle" fill="#FFDDD4" font-family="ui-monospace, monospace" font-size="14" font-weight="700">01</text>
+  <text x="96" y="294" fill="#EDECE7" font-family="-apple-system, sans-serif" font-size="28" font-weight="700">Study</text>
+  <text x="96" y="336" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">Pure-Blood static parsers</text>
+  <text x="96" y="362" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">inspect binaries, archives,</text>
+  <text x="96" y="388" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">captures, and AI models.</text>
+  <text x="96" y="456" fill="#FF4157" font-family="ui-monospace, monospace" font-size="13">ELF64 · PE32+ · Mach-O</text>
+  <text x="96" y="480" fill="#FF4157" font-family="ui-monospace, monospace" font-size="13">x86_64 · ARM64 · WASM</text>
+  <text x="96" y="504" fill="#FF4157" font-family="ui-monospace, monospace" font-size="13">GGUF · PCAP · DEX · Java</text>
+
+  <!-- Arrow 1->2 -->
+  <line x1="408" y1="364" x2="438" y2="364" stroke="#DC1F3A" stroke-width="3"/>
+  <polygon points="434,354 452,364 434,374" fill="#DC1F3A"/>
+
+  <!-- Card 2 -->
+  <polygon points="456,186 770,186 790,206 790,542 476,542 456,522" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22" stroke-width="1.5"/>
+  <rect x="484" y="218" width="54" height="28" fill="#80031F" stroke="#FF4157" filter="url(#bs-ink)"/>
+  <text x="511" y="237" text-anchor="middle" fill="#FFDDD4" font-family="ui-monospace, monospace" font-size="14" font-weight="700">02</text>
+  <text x="484" y="294" fill="#EDECE7" font-family="-apple-system, sans-serif" font-size="28" font-weight="700">Evidence</text>
+  <text x="484" y="336" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">Every finding requires</text>
+  <text x="484" y="362" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">typed epistemic claims</text>
+  <text x="484" y="388" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">and ev-* citations.</text>
+  <text x="484" y="456" fill="#FFDDD4" font-family="ui-monospace, monospace" font-size="13">Observed / Derived / Inferred</text>
+  <text x="484" y="480" fill="#FFDDD4" font-family="ui-monospace, monospace" font-size="13">Markdown + SARIF 2.1.0</text>
+  <text x="484" y="504" fill="#FFDDD4" font-family="ui-monospace, monospace" font-size="13">Clean Room by default</text>
+
+  <!-- Arrow 2->3 -->
+  <line x1="796" y1="364" x2="826" y2="364" stroke="#DC1F3A" stroke-width="3"/>
+  <polygon points="822,354 840,364 822,374" fill="#DC1F3A"/>
+
+  <!-- Card 3 -->
+  <polygon points="844,186 1158,186 1178,206 1178,542 864,542 844,522" fill="#140D0E" stroke="#DC1F3A" stroke-width="2"/>
+  <rect x="872" y="218" width="54" height="28" fill="#DC1F3A" filter="url(#bs-ink)"/>
+  <text x="899" y="237" text-anchor="middle" fill="#EDECE7" font-family="ui-monospace, monospace" font-size="14" font-weight="700">03</text>
+  <text x="872" y="294" fill="#EDECE7" font-family="-apple-system, sans-serif" font-size="28" font-weight="700">Build in Blood</text>
+  <text x="872" y="336" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">Scaffolds a multi-module</text>
+  <text x="872" y="362" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">Blood project + SPEC.md</text>
+  <text x="872" y="388" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">with optional coding agent.</text>
+  <text x="872" y="456" fill="#FF4157" font-family="ui-monospace, monospace" font-size="13">package.blood + spec.blood</text>
+  <text x="872" y="480" fill="#FF4157" font-family="ui-monospace, monospace" font-size="13">blood check + lint + test</text>
+  <text x="872" y="504" fill="#FF4157" font-family="ui-monospace, monospace" font-size="13">--agent claude|codex|grok</text>
+
+  <!-- Arrow 3->4 -->
+  <line x1="1184" y1="364" x2="1214" y2="364" stroke="#DC1F3A" stroke-width="3"/>
+  <polygon points="1210,354 1228,364 1210,374" fill="#DC1F3A"/>
+
+  <!-- Card 4 -->
+  <polygon points="1232,186 1512,186 1532,206 1532,542 1252,542 1232,522" fill="#111111" stroke="#6FD18E" stroke-opacity="0.5" stroke-width="1.5"/>
+  <rect x="1260" y="218" width="54" height="28" fill="#163020" stroke="#6FD18E"/>
+  <text x="1287" y="237" text-anchor="middle" fill="#6FD18E" font-family="ui-monospace, monospace" font-size="14" font-weight="700">04</text>
+  <text x="1260" y="294" fill="#EDECE7" font-family="-apple-system, sans-serif" font-size="28" font-weight="700">Verify</text>
+  <text x="1260" y="336" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">Differential oracle diff,</text>
+  <text x="1260" y="362" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">parity check, ELF checksec,</text>
+  <text x="1260" y="388" fill="#A3A09B" font-family="-apple-system, sans-serif" font-size="17">and reaproof leak audit.</text>
+  <text x="1260" y="456" fill="#6FD18E" font-family="ui-monospace, monospace" font-size="13">oracle_diff · rebuild_check</text>
+  <text x="1260" y="480" fill="#6FD18E" font-family="ui-monospace, monospace" font-size="13">checksec: PIE/NX/RELRO A</text>
+  <text x="1260" y="504" fill="#6FD18E" font-family="ui-monospace, monospace" font-size="13">reaproof: 100/100 Grade A</text>
+</svg>
