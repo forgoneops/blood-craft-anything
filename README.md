@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/forgoneops/blood-craft-anything.svg)](https://bloodpkg.org/pkg/forgoneops/blood-craft-anything/)
+
 <p align="center">
   <img src="assets/logo-icon.png" width="112" height="112" alt="Blood Craft Anything emblem: a crimson blood-drop binary crest on a 45-degree chamfered obsidian tile" />
 </p>
