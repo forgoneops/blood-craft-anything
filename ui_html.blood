@@ -225,7 +225,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
   <aside class="sidebar" aria-label="Workbench navigation">
     <div class="brand">
       <div class="mark" aria-hidden="true">BC</div>
-      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v2.2</span></div>
+      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v3.0</span></div>
     </div>
     <button class="cmd-trigger" id="btnOpenPalette" type="button" aria-label="Open Command Palette">
       <span>Command Palette…</span><span class="kbd">⌘K</span>
@@ -257,14 +257,14 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
       <div class="stat"><div class="stat-k">Targets</div><div class="stat-v" id="statTargets">0</div></div>
       <div class="stat"><div class="stat-k">Evidence</div><div class="stat-v" id="statEvidence">0</div></div>
       <div class="stat"><div class="stat-k">Cited Findings</div><div class="stat-v" id="statFindings">0</div></div>
-      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">60</div></div>
+      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">68</div></div>
     </div>
 
     <section class="pane active" id="pane-study">
       <div class="card">
         <div class="card-head">
           <h2>Format-Aware Target Inspection</h2>
-          <span class="muted mono">60 tools · 19 toolsets · 100% pure-Blood static parsers</span>
+          <span class="muted mono">68 tools · 21 toolsets · 100% pure-Blood static parsers &amp; Pseudo-C</span>
         </div>
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary, .apk, .gguf, .pcap, .asar, or firmware" style="flex:1" aria-label="Target file path">
@@ -272,14 +272,16 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
         </div>
         <div class="segbar" role="tablist" aria-label="Inspection categories">
           <button class="seg active" data-cat="native" type="button">Native</button>
+          <button class="seg" data-cat="decompile" type="button">Decompile &amp; XREF</button>
           <button class="seg" data-cat="managed" type="button">Managed &amp; AI</button>
           <button class="seg" data-cat="archives" type="button">Archives &amp; Net</button>
           <button class="seg" data-cat="security" type="button">Security &amp; Intel</button>
         </div>
         <div class="row" id="catActions"></div>
+        <div id="visualStrip" style="display:none;margin-top:12px;padding:12px 14px;background:var(--recessed);border:1px solid var(--rim);clip-path:var(--cut-sm)"></div>
         <div class="output-shell">
           <div class="output-bar">
-            <span id="triageStatus">READY · Press ⌘K to search any of the 60 tools</span>
+            <span id="triageStatus">READY · Press ⌘K to search any of the 68 tools</span>
             <button class="ghost" id="btnCopyOut" type="button" style="min-height:26px;padding:3px 9px;font-size:10px">COPY JSON</button>
           </div>
           <pre id="triageOut" class="mono output-body">No inspection run yet.</pre>
@@ -336,6 +338,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
           <input id="cmpLeft" placeholder="original target path" style="flex:1" aria-label="Original target">
           <input id="cmpRight" placeholder="rebuilt / v2 target path" style="flex:1" aria-label="Rebuilt target">
           <button class="ghost" id="btnCompare" type="button">COMPARE</button>
+          <button class="ghost" id="btnPatchDiff" type="button">PATCH DIFF</button>
           <button class="ghost" id="btnOracle" type="button">ORACLE DIFF</button>
           <button class="primary" id="btnRebuildCheck" type="button">REBUILD CHECK</button>
         </div>
@@ -356,7 +359,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
 }</pre>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Registered Toolsets (19)</h2></div>
+        <div class="card-head"><h2>Registered Toolsets (21)</h2></div>
         <div id="tsList"></div>
       </div>
     </section>
@@ -378,19 +381,24 @@ const CATEGORIES = {
     ['X86_64', 'native_x86_prologues'], ['ARM64', 'native_arm64_prologues'], ['SYMBOLS', 'native_symbols'],
     ['HEXDUMP', 'native_hex_dump'], ['GRAPH', 'binary_graph'], ['HEATMAP', 'entropy_heatmap']
   ],
+  decompile: [
+    ['PSEUDO-C', 'native_pseudo_c'], ['STRING XREFS', 'native_string_xrefs'],
+    ['BATCH AUDIT', 'workspace_batch_audit']
+  ],
   managed: [
     ['RUNTIME', 'runtime_fingerprint'], ['AI MODEL', 'ai_model_inspect'], ['GAME ARC', 'game_archive_inspect'],
     ['DEX', 'mobile_dex_inspect'], ['JAVA', 'jvm_class_inspect'], ['.NET CLR', 'dotnet_clr_inspect'],
     ['PYC', 'pyc_inspect'], ['WASM', 'wasm_deep_inspect'], ['BPLIST', 'bplist_inspect']
   ],
   archives: [
-    ['ZIP/APK', 'archive_zip_list'], ['ASAR', 'archive_asar_show'], ['SQLITE', 'database_sqlite_inspect'],
-    ['JS/IPC', 'js_bundle_scan'], ['SOURCEMAP', 'sourcemap_inspect'], ['PCAP', 'network_pcap_inspect'],
-    ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste']
+    ['ZIP/APK', 'archive_zip_list'], ['TAR/CPIO', 'archive_tar_cpio'], ['ASAR', 'archive_asar_show'],
+    ['SQLITE PURE', 'sqlite_pure_schema'], ['JS/IPC', 'js_bundle_scan'], ['SOURCEMAP', 'sourcemap_inspect'],
+    ['PCAP', 'network_pcap_inspect'], ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste']
   ],
   security: [
-    ['CHECKSEC', 'binary_checksec'], ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'],
-    ['REAPROOF', 'reaproof_audit'], ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract']
+    ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'], ['ELF RWX/RPATH', 'elf_rwx_rpath_audit'],
+    ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'], ['REAPROOF', 'reaproof_audit'],
+    ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract']
   ]
 };
 let deepMode = false;
@@ -426,6 +434,37 @@ function activateTab(tab) {
 }
 document.querySelectorAll('.nav').forEach(b => { b.onclick = () => activateTab(b.dataset.tab); });
 
+function renderVisualStrip(toolId, payloadStr) {
+  const strip = document.getElementById('visualStrip');
+  strip.replaceChildren();
+  strip.style.display = 'none';
+  let data = null;
+  try { data = JSON.parse(payloadStr); } catch { return; }
+  if (toolId === 'entropy_heatmap' && data && Array.isArray(data.windows) && data.windows.length) {
+    strip.style.display = 'block';
+    const title = document.createElement('div');
+    title.className = 'muted mono';
+    title.textContent = `ENTROPY HEATMAP (${data.window_count} windows · max ${data.max_entropy_milli}m · high=${data.high_entropy_windows})`;
+    const bars = document.createElement('div');
+    bars.style.cssText = 'display:flex;align-items:flex-end;gap:3px;height:56px;margin-top:8px';
+    for (const w of data.windows) {
+      const b = document.createElement('div');
+      const pct = Math.max(8, Math.min(100, Math.round((w.entropy_milli / 8000) * 100)));
+      const col = w.entropy_milli >= 7200 ? '#FF4157' : w.entropy_milli >= 5500 ? '#DC1F3A' : '#66635E';
+      b.style.cssText = `flex:1;height:${pct}%;background:${col}`;
+      b.title = `win ${w.index}: ${w.entropy_milli}m (${w.classification})`;
+      bars.appendChild(b);
+    }
+    strip.append(title, bars);
+  } else if (toolId === 'native_pseudo_c' && data && data.pseudo_c) {
+    strip.style.display = 'block';
+    const pre = document.createElement('pre');
+    pre.className = 'mono';
+    pre.style.margin = '0';
+    pre.textContent = data.pseudo_c;
+    strip.appendChild(pre);
+  }
+}
 async function runStudyTool(toolId, label) {
   const p = document.getElementById('triagePath').value.trim();
   if (!p) { notify('Enter a target path first'); return; }
@@ -433,6 +472,7 @@ async function runStudyTool(toolId, label) {
   const r = await callTool(toolId, { path: p });
   document.getElementById('triageStatus').textContent = r.ok ? `OK · ${toolId}${r.evidence_id ? ' (' + r.evidence_id + ')' : ''}` : `BLOCKED · ${r.error_code || 'error'}`;
   document.getElementById('triageOut').textContent = prettyJson(r.payload_json);
+  if (r.ok) renderVisualStrip(toolId, r.payload_json);
   notify(r.ok ? `${label} complete` : `${label}: ${r.error_code || 'error'}`);
   refresh();
 }
@@ -581,6 +621,10 @@ document.getElementById('btnBuildBlood').onclick = async () => {
 };
 document.getElementById('btnCompare').onclick = async () => {
   const r = await callTool('core_archives_compare', { left_path: document.getElementById('cmpLeft').value.trim(), right_path: document.getElementById('cmpRight').value.trim() });
+  document.getElementById('cmpOut').textContent = prettyJson(r.payload_json); refresh();
+};
+document.getElementById('btnPatchDiff').onclick = async () => {
+  const r = await callTool('binary_patch_diff', { left_path: document.getElementById('cmpLeft').value.trim(), right_path: document.getElementById('cmpRight').value.trim() });
   document.getElementById('cmpOut').textContent = prettyJson(r.payload_json); refresh();
 };
 document.getElementById('btnOracle').onclick = async () => {

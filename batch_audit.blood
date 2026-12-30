@@ -1,0 +1,80 @@
+namespace blood_craft_anything.batch_audit
+
+@derive(std.Json, Eq, Show)
+pub struct TargetAuditRow {
+    pub path: str
+    pub format: str
+    pub size_bytes: u64
+    pub entropy_milli: u64
+    pub checksec_grade: str
+    pub yara_hits: u64
+    pub attack_risk_score: u64
+    pub reaproof_grade: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct BatchAuditReport {
+    pub root_dir: str
+    pub files_scanned: u64
+    pub high_risk_count: u64
+    pub total_yara_hits: u64
+    pub results: Vec<TargetAuditRow> = []
+}
+
+/// Scans up to `max_files` regular files inside a workspace directory and produces a unified security & format matrix.
+pub fn audit_directory(root_dir: str, max_files: u64) -> BatchAuditReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let cap = if max_files == 0 { 40 } else if max_files > 120 { 120 } else { max_files }
+    let rows: Vec<TargetAuditRow> = []
+    let hi_risk: u64 = 0
+    let yara_total: u64 = 0
+
+    let entries = std.sys.Fs.list(root_dir)?
+    for ent in entries {
+        if rows.len() >= cap { break }
+        let name = ent.name
+        if name.starts_with(".") { continue }
+        let full = std.path.join(root_dir, name)
+        let raw = match (try std.sys.Fs.read_regular_bounded(full, 8_388_608)) {
+            .Ok(b) => b
+            .Err(_) => continue
+        }
+        let v = raw.view_of()
+        let insp = blood_craft_anything.formats.inspect_bytes(v)
+        let cs = blood_craft_anything.security_checksec.checksec_elf64_bytes(full, v)
+        let yr = blood_craft_anything.yara_rules.scan_rules_bytes(full, v, "")
+        let ar = blood_craft_anything.xref_surface.map_attack_surface_bytes(full, v)
+        let rp = blood_craft_anything.oracle_harden.reaproof_audit_bytes(full, v)
+        yara_total += yr.match_count
+        if ar.risk_score >= 35 || yr.match_count >= 2 { hi_risk += 1 }
+        rows.push(TargetAuditRow {
+            path: full,
+            format: insp.format_name,
+            size_bytes: raw.len(),
+            entropy_milli: insp.entropy_milli,
+            checksec_grade: if cs.is_elf64 { cs.grade } else { "-" },
+            yara_hits: yr.match_count,
+            attack_risk_score: ar.risk_score,
+            reaproof_grade: rp.grade,
+        })
+    }
+
+    BatchAuditReport {
+        root_dir: root_dir.clone(),
+        files_scanned: rows.len(),
+        high_risk_count: hi_risk,
+        total_yara_hits: yara_total,
+        results: rows,
+    }
+}
+
+test "batch_audit scans workspace directory and ranks targets by risk and YARA hits" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/ws-audit")?
+        std.sys.write_text("/ws-audit/safe.txt", "clean configuration file\n")?
+        std.sys.write_text("/ws-audit/risky.js", "eval(user); child_process; innerHTML; UPX! ghp_12345\n")?
+        let rep = audit_directory("/ws-audit", 20)?
+        assert rep.files_scanned == 2
+        assert rep.total_yara_hits >= 2
+        assert rep.high_risk_count >= 1
+    }
+}

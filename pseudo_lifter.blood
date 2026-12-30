@@ -1,0 +1,287 @@
+namespace blood_craft_anything.pseudo_lifter
+
+@derive(std.Json, Eq, Show)
+pub struct DecodedInsn {
+    pub offset: u64
+    pub size: u64
+    pub mnemonic: str
+    pub operands: str
+    pub pseudo: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct PseudoCReport {
+    pub path: str
+    pub arch: str
+    pub start_offset: u64
+    pub decoded_bytes: u64
+    pub insn_count: u64
+    pub basic_block_count: u64
+    pub instructions: Vec<DecodedInsn> = []
+    pub pseudo_c: str = ""
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn i32_le(data: [u8], off: u64) -> i64 {
+    let u = u32_le(data, off)
+    if u >= 2_147_483_648 { u.to_i64() - 4_294_967_296 } else { u.to_i64() }
+}
+
+priv fn i8_of(b: u8) -> i64 {
+    if b >= 128 { b.to_i64() - 256 } else { b.to_i64() }
+}
+
+priv fn reg64_name(id: u8) -> str {
+    match id & 7 {
+        0 => "rax"
+        1 => "rcx"
+        2 => "rdx"
+        3 => "rbx"
+        4 => "rsp"
+        5 => "rbp"
+        6 => "rsi"
+        _ => "rdi"
+    }
+}
+
+priv fn reg32_name(id: u8) -> str {
+    match id & 7 {
+        0 => "eax"
+        1 => "ecx"
+        2 => "edx"
+        3 => "ebx"
+        4 => "esp"
+        5 => "ebp"
+        6 => "esi"
+        _ => "edi"
+    }
+}
+
+/// Pure-Blood x86_64 linear-sweep instruction decoder and Pseudo-C lifter (zero external disassembler).
+pub fn lift_x86_64_bytes(path: str, data: [u8], start_off: u64, max_insns: u64) -> PseudoCReport {
+    let start = if start_off >= data.len() { 0 } else { start_off }
+    let cap = if max_insns == 0 { 64 } else if max_insns > 256 { 256 } else { max_insns }
+    let insns: Vec<DecodedInsn> = []
+    let blocks: u64 = 1
+    let pos = start
+
+    while pos < data.len() && insns.len() < cap {
+        let b0 = data[pos]
+        // endbr64: f3 0f 1e fa
+        if pos + 4 <= data.len() && b0 == 0xf3 && data[pos + 1] == 0x0f && data[pos + 2] == 0x1e && data[pos + 3] == 0xfa {
+            insns.push(DecodedInsn { offset: pos, size: 4, mnemonic: "endbr64", operands: "", pseudo: "// CET branch target" })
+            pos += 4
+            continue
+        }
+        // push rbp; mov rbp, rsp
+        if pos + 4 <= data.len() && b0 == 0x55 && data[pos + 1] == 0x48 && data[pos + 2] == 0x89 && data[pos + 3] == 0xe5 {
+            insns.push(DecodedInsn { offset: pos, size: 4, mnemonic: "prologue", operands: "rbp, rsp", pseudo: "frame_enter();" })
+            pos += 4
+            continue
+        }
+        // push r64 (0x50..0x57)
+        if b0 >= 0x50 && b0 <= 0x57 {
+            let r = reg64_name(b0 - 0x50)
+            insns.push(DecodedInsn { offset: pos, size: 1, mnemonic: "push", operands: r.clone(), pseudo: "stack_push(${r});" })
+            pos += 1
+            continue
+        }
+        // pop r64 (0x58..0x5f)
+        if b0 >= 0x58 && b0 <= 0x5f {
+            let r = reg64_name(b0 - 0x58)
+            insns.push(DecodedInsn { offset: pos, size: 1, mnemonic: "pop", operands: r.clone(), pseudo: "${r} = stack_pop();" })
+            pos += 1
+            continue
+        }
+        // REX.W (0x48) common instructions
+        if b0 == 0x48 && pos + 2 < data.len() {
+            let op = data[pos + 1]
+            let modrm = data[pos + 2]
+            // sub rsp, imm8: 48 83 ec <imm8>
+            if op == 0x83 && modrm == 0xec && pos + 4 <= data.len() {
+                let imm = data[pos + 3].to_u64()
+                insns.push(DecodedInsn { offset: pos, size: 4, mnemonic: "sub", operands: "rsp, ${imm}", pseudo: "rsp -= ${imm}; // alloc stack" })
+                pos += 4
+                continue
+            }
+            // add rsp, imm8: 48 83 c4 <imm8>
+            if op == 0x83 && modrm == 0xc4 && pos + 4 <= data.len() {
+                let imm = data[pos + 3].to_u64()
+                insns.push(DecodedInsn { offset: pos, size: 4, mnemonic: "add", operands: "rsp, ${imm}", pseudo: "rsp += ${imm}; // free stack" })
+                pos += 4
+                continue
+            }
+            // lea reg, [rip + disp32]: 48 8d <mod=00, rm=101> <disp32>
+            if op == 0x8d && (modrm & 0xc7) == 0x05 && pos + 7 <= data.len() {
+                let r = reg64_name((modrm >> 3) & 7)
+                let disp = i32_le(data, pos + 3)
+                let tgt = pos.to_i64() + 7 + disp
+                insns.push(DecodedInsn { offset: pos, size: 7, mnemonic: "lea", operands: "${r}, [rip+${disp}]", pseudo: "${r} = &mem[0x${tgt}];" })
+                pos += 7
+                continue
+            }
+            // mov r64, r64: 48 89 <mod=11>
+            if op == 0x89 && (modrm & 0xc0) == 0xc0 {
+                let src = reg64_name((modrm >> 3) & 7)
+                let dst = reg64_name(modrm & 7)
+                insns.push(DecodedInsn { offset: pos, size: 3, mnemonic: "mov", operands: "${dst}, ${src}", pseudo: "${dst} = ${src};" })
+                pos += 3
+                continue
+            }
+            // xor r64, r64: 48 31 <mod=11>
+            if op == 0x31 && (modrm & 0xc0) == 0xc0 {
+                let src = reg64_name((modrm >> 3) & 7)
+                let dst = reg64_name(modrm & 7)
+                let ps = if src == dst { "${dst} = 0;" } else { "${dst} ^= ${src};" }
+                insns.push(DecodedInsn { offset: pos, size: 3, mnemonic: "xor", operands: "${dst}, ${src}", pseudo: ps })
+                pos += 3
+                continue
+            }
+        }
+        // 32-bit xor reg, reg: 31 <mod=11>
+        if b0 == 0x31 && pos + 2 <= data.len() && (data[pos + 1] & 0xc0) == 0xc0 {
+            let modrm = data[pos + 1]
+            let src = reg32_name((modrm >> 3) & 7)
+            let dst = reg32_name(modrm & 7)
+            let ps = if src == dst { "${dst} = 0;" } else { "${dst} ^= ${src};" }
+            insns.push(DecodedInsn { offset: pos, size: 2, mnemonic: "xor", operands: "${dst}, ${src}", pseudo: ps })
+            pos += 2
+            continue
+        }
+        // mov r32, imm32: b8..bf <imm32>
+        if b0 >= 0xb8 && b0 <= 0xbf && pos + 5 <= data.len() {
+            let r = reg32_name(b0 - 0xb8)
+            let imm = u32_le(data, pos + 1)
+            insns.push(DecodedInsn { offset: pos, size: 5, mnemonic: "mov", operands: "${r}, ${imm}", pseudo: "${r} = ${imm};" })
+            pos += 5
+            continue
+        }
+        // syscall: 0f 05
+        if b0 == 0x0f && pos + 2 <= data.len() && data[pos + 1] == 0x05 {
+            insns.push(DecodedInsn { offset: pos, size: 2, mnemonic: "syscall", operands: "", pseudo: "rax = linux_syscall(rax, rdi, rsi, rdx);" })
+            pos += 2
+            continue
+        }
+        // call rel32: e8 <rel32>
+        if b0 == 0xe8 && pos + 5 <= data.len() {
+            let rel = i32_le(data, pos + 1)
+            let tgt = pos.to_i64() + 5 + rel
+            insns.push(DecodedInsn { offset: pos, size: 5, mnemonic: "call", operands: "0x${tgt}", pseudo: "rax = fn_0x${tgt}(rdi, rsi, rdx);" })
+            pos += 5
+            continue
+        }
+        // jmp rel32: e9 <rel32>
+        if b0 == 0xe9 && pos + 5 <= data.len() {
+            let rel = i32_le(data, pos + 1)
+            let tgt = pos.to_i64() + 5 + rel
+            blocks += 1
+            insns.push(DecodedInsn { offset: pos, size: 5, mnemonic: "jmp", operands: "0x${tgt}", pseudo: "goto L_0x${tgt};" })
+            pos += 5
+            continue
+        }
+        // jmp rel8: eb <rel8>
+        if b0 == 0xeb && pos + 2 <= data.len() {
+            let tgt = pos.to_i64() + 2 + i8_of(data[pos + 1])
+            blocks += 1
+            insns.push(DecodedInsn { offset: pos, size: 2, mnemonic: "jmp", operands: "0x${tgt}", pseudo: "goto L_0x${tgt};" })
+            pos += 2
+            continue
+        }
+        // Short conditional branches 0x74 (je), 0x75 (jne), 0x7c (jl), 0x7d (jge)
+        if (b0 == 0x74 || b0 == 0x75 || b0 == 0x7c || b0 == 0x7d) && pos + 2 <= data.len() {
+            let tgt = pos.to_i64() + 2 + i8_of(data[pos + 1])
+            let (mn, cond) = match b0 {
+                0x74 => ("je", "zf == 1")
+                0x75 => ("jne", "zf == 0")
+                0x7c => ("jl", "sf != of")
+                _ => ("jge", "sf == of")
+            }
+            blocks += 1
+            insns.push(DecodedInsn { offset: pos, size: 2, mnemonic: mn, operands: "0x${tgt}", pseudo: "if (${cond}) goto L_0x${tgt};" })
+            pos += 2
+            continue
+        }
+        if b0 == 0x90 {
+            insns.push(DecodedInsn { offset: pos, size: 1, mnemonic: "nop", operands: "", pseudo: "// nop" })
+            pos += 1
+            continue
+        }
+        if b0 == 0xc9 {
+            insns.push(DecodedInsn { offset: pos, size: 1, mnemonic: "leave", operands: "", pseudo: "frame_leave();" })
+            pos += 1
+            continue
+        }
+        if b0 == 0xc3 {
+            insns.push(DecodedInsn { offset: pos, size: 1, mnemonic: "ret", operands: "", pseudo: "return rax;" })
+            pos += 1
+            break
+        }
+        // Fallback single byte
+        insns.push(DecodedInsn { offset: pos, size: 1, mnemonic: "db", operands: "${b0}", pseudo: "/* raw byte ${b0} */" })
+        pos += 1
+    }
+
+    let c_out = std.bytes.Bytes.new()
+    c_out.push_str("int64_t fn_offset_${start}(int64_t rdi, int64_t rsi, int64_t rdx) {\n")
+    for ins in insns {
+        c_out.push_str("    ${ins.pseudo}\n")
+    }
+    c_out.push_str("}\n")
+
+    PseudoCReport {
+        path: path.clone(),
+        arch: "x86_64",
+        start_offset: start,
+        decoded_bytes: pos - start,
+        insn_count: insns.len(),
+        basic_block_count: blocks,
+        instructions: insns,
+        pseudo_c: c_out.to_str() ?? "",
+    }
+}
+
+/// Automatically locates the `.text` section (if ELF64 and `start_off == 0`) and lifts x86_64 to Pseudo-C.
+pub fn lift_x86_64_file(path: str, start_off: u64, max_insns: u64) -> PseudoCReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    let off = start_off
+    if off == 0 {
+        let elf = blood_craft_anything.native_re.parse_elf64_bytes(path, raw.view_of())
+        if elf.is_elf64 {
+            for sec in elf.sections {
+                if sec.name == ".text" && sec.offset > 0 {
+                    off = sec.offset
+                    break
+                }
+            }
+        }
+    }
+    lift_x86_64_bytes(path, raw.view_of(), off, max_insns)
+}
+
+test "pseudo_lifter decodes x86_64 function and lifts readable Pseudo-C" {
+    // endbr64; push rbp; mov rbp, rsp; sub rsp, 16; mov eax, 60; xor edi, edi; syscall; leave; ret
+    let code: Vec<u8> = [
+        0xf3, 0x0f, 0x1e, 0xfa,
+        0x55, 0x48, 0x89, 0xe5,
+        0x48, 0x83, 0xec, 0x10,
+        0xb8, 0x3c, 0x00, 0x00, 0x00,
+        0x31, 0xff,
+        0x0f, 0x05,
+        0xc9,
+        0xc3,
+    ]
+    let rep = lift_x86_64_bytes("/exit.bin", code.view_of(), 0, 32)
+    assert rep.insn_count == 8
+    assert rep.pseudo_c.contains("frame_enter();")
+    assert rep.pseudo_c.contains("eax = 60;")
+    assert rep.pseudo_c.contains("edi = 0;")
+    assert rep.pseudo_c.contains("linux_syscall")
+    assert rep.pseudo_c.contains("return rax;")
+}

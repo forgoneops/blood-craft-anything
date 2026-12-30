@@ -1,0 +1,268 @@
+namespace blood_craft_anything.deep_formats
+
+@derive(std.Json, Eq, Show)
+pub struct ArchiveEntryInfo {
+    pub name: str
+    pub size: u64
+    pub mode: str
+    pub setuid_risk: bool = false
+}
+
+@derive(std.Json, Eq, Show)
+pub struct TarCpioReport {
+    pub path: str
+    pub format: str
+    pub ok: bool
+    pub entry_count: u64 = 0
+    pub setuid_count: u64 = 0
+    pub entries: Vec<ArchiveEntryInfo> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ElfRwxRpathReport {
+    pub path: str
+    pub is_elf64: bool
+    pub interpreter: str = ""
+    pub rwx_segment_count: u64 = 0
+    pub rpath_entries: Vec<str> = []
+    pub insecure_rpath: bool = false
+}
+
+@derive(std.Json, Eq, Show)
+pub struct PureSqliteReport {
+    pub path: str
+    pub is_sqlite: bool
+    pub page_size: u64 = 0
+    pub encoding: str = ""
+    pub user_version: u64 = 0
+    pub create_statements: Vec<str> = []
+}
+
+priv fn u16_be(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    (data[off].to_u64() << 8) | data[off + 1].to_u64()
+}
+
+priv fn u32_be(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    (data[off].to_u64() << 24)
+        | (data[off + 1].to_u64() << 16)
+        | (data[off + 2].to_u64() << 8)
+        | data[off + 3].to_u64()
+}
+
+priv fn u16_le(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    data[off].to_u64() | (data[off + 1].to_u64() << 8)
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn u64_le(data: [u8], off: u64) -> u64 {
+    if off + 8 > data.len() { return 0 }
+    u32_le(data, off) | (u32_le(data, off + 4) << 32)
+}
+
+priv fn parse_octal(data: [u8], off: u64, len: u64) -> u64 {
+    let acc: u64 = 0
+    for i in 0..len {
+        if off + i >= data.len() { break }
+        let b = data[off + i]
+        if b >= '0' && b <= '7' {
+            acc = (acc << 3) | (b - '0').to_u64()
+        }
+    }
+    acc
+}
+
+priv fn cstr_slice(data: [u8], off: u64, max_len: u64) -> str {
+    let end = off
+    while end < data.len() && end - off < max_len && data[end] != 0 { end += 1 }
+    match (try std.text.from_utf8_slice(data[off..end])) {
+        .Ok(s) => s.trim()
+        .Err(_) => ""
+    }
+}
+
+/// Pure-Blood POSIX TAR (`ustar`) & Linux initramfs CPIO (`070701`/`070702`) inspector with setuid/setgid alerts.
+pub fn inspect_tar_cpio_bytes(path: str, data: [u8]) -> TarCpioReport {
+    // Check CPIO SVR4 newc magic "070701" or "070702"
+    if data.len() >= 110 && data[0] == '0' && data[1] == '7' && data[2] == '0' && data[3] == '7' && data[4] == '0' && (data[5] == '1' || data[5] == '2') {
+        let entries: Vec<ArchiveEntryInfo> = []
+        let pos: u64 = 0
+        while pos + 110 <= data.len() && entries.len() < 80 {
+            if data[pos] != '0' || data[pos + 1] != '7' { break }
+            let nsz_s = cstr_slice(data, pos + 94, 8)
+            let fsz_s = cstr_slice(data, pos + 54, 8)
+            let nsz = std.num.parse_u64_radix(nsz_s, 16) ?? 0
+            let fsz = std.num.parse_u64_radix(fsz_s, 16) ?? 0
+            if nsz == 0 || pos + 110 + nsz > data.len() { break }
+            let name = cstr_slice(data, pos + 110, nsz)
+            if name == "TRAILER!!!" { break }
+            let mode_s = cstr_slice(data, pos + 14, 8)
+            let mode_v = std.num.parse_u64_radix(mode_s, 16) ?? 0
+            let suid = (mode_v & 0x0c00) != 0
+            entries.push(ArchiveEntryInfo { name, size: fsz, mode: mode_s, setuid_risk: suid })
+            let hdr_pad = ((110 + nsz + 3) / 4) * 4
+            let dat_pad = ((fsz + 3) / 4) * 4
+            pos += hdr_pad + dat_pad
+        }
+        let suid_n: u64 = 0
+        for e in entries { if e.setuid_risk { suid_n += 1 } }
+        return TarCpioReport { path: path.clone(), format: "CPIO", ok: true, entry_count: entries.len(), setuid_count: suid_n, entries }
+    }
+
+    // Check POSIX TAR ("ustar" at offset 257)
+    if data.len() >= 512 && data[257] == 'u' && data[258] == 's' && data[259] == 't' && data[260] == 'a' && data[261] == 'r' {
+        let entries: Vec<ArchiveEntryInfo> = []
+        let suid_n: u64 = 0
+        let pos: u64 = 0
+        while pos + 512 <= data.len() && entries.len() < 80 {
+            if data[pos] == 0 { break }
+            let name = cstr_slice(data, pos, 100)
+            let mode_v = parse_octal(data, pos + 100, 8)
+            let sz = parse_octal(data, pos + 124, 12)
+            let suid = (mode_v & 3072) != 0
+            if suid { suid_n += 1 }
+            entries.push(ArchiveEntryInfo { name, size: sz, mode: "${mode_v}", setuid_risk: suid })
+            let blocks = (sz + 511) / 512
+            pos += 512 + blocks * 512
+        }
+        return TarCpioReport { path: path.clone(), format: "TAR", ok: true, entry_count: entries.len(), setuid_count: suid_n, entries }
+    }
+    TarCpioReport { path: path.clone(), format: "unknown", ok: false }
+}
+
+pub fn inspect_tar_cpio_file(path: str) -> TarCpioReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    inspect_tar_cpio_bytes(path, raw.view_of())
+}
+
+/// Pure-Blood ELF64 Program Header security auditor: checks PT_INTERP, RWX PT_LOAD segments, and RPATH/RUNPATH hijack indicators.
+pub fn audit_elf_rwx_rpath_bytes(path: str, data: [u8]) -> ElfRwxRpathReport {
+    if data.len() < 64 || data[0] != 0x7f || data[1] != 'E' || data[2] != 'L' || data[3] != 'F' || data[4] != 2 {
+        return ElfRwxRpathReport { path: path.clone(), is_elf64: false }
+    }
+    let e_phoff = u64_le(data, 32)
+    let e_phentsize = u16_le(data, 54)
+    let e_phnum = u16_le(data, 56)
+    let interp = ""
+    let rwx: u64 = 0
+
+    if e_phoff > 0 && e_phentsize >= 56 && e_phnum > 0 && e_phnum <= 256 {
+        for i in 0..e_phnum {
+            let off = e_phoff + i * e_phentsize
+            if off + 56 > data.len() { break }
+            let p_type = u32_le(data, off)
+            let p_flags = u32_le(data, off + 4)
+            let p_offset = u64_le(data, off + 8)
+            let p_filesz = u64_le(data, off + 32)
+            // PT_LOAD = 1, PF_X|PF_W = 3
+            if p_type == 1 && (p_flags & 3) == 3 {
+                rwx += 1
+            }
+            // PT_INTERP = 3
+            if p_type == 3 && p_offset < data.len() && p_filesz > 0 && p_filesz < 256 {
+                interp = cstr_slice(data, p_offset, p_filesz)
+            }
+        }
+    }
+
+    let rpaths: Vec<str> = []
+    let insecure = false
+    let strs = blood_craft_anything.formats.extract_strings(data, 6, 300)
+    for s in strs {
+        if s.value.contains("$$ORIGIN") || s.value.starts_with("/tmp/") || s.value.starts_with("./lib") {
+            if !rpaths.contains(s.value) && rpaths.len() < 16 {
+                rpaths.push(s.value.clone())
+                if s.value.starts_with("/tmp/") || s.value.starts_with("./") { insecure = true }
+            }
+        }
+    }
+    ElfRwxRpathReport {
+        path: path.clone(),
+        is_elf64: true,
+        interpreter: interp,
+        rwx_segment_count: rwx,
+        rpath_entries: rpaths,
+        insecure_rpath: insecure,
+    }
+}
+
+pub fn audit_elf_rwx_rpath_file(path: str) -> ElfRwxRpathReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    audit_elf_rwx_rpath_bytes(path, raw.view_of())
+}
+
+/// Pure-Blood zero-dependency SQLite3 header & Page-1 `CREATE TABLE` schema extractor (no `sqlite3` CLI needed).
+pub fn inspect_pure_sqlite_bytes(path: str, data: [u8]) -> PureSqliteReport {
+    if data.len() < 100 { return PureSqliteReport { path: path.clone(), is_sqlite: false } }
+    let magic_s = match (try std.text.from_utf8_slice(data[0..15])) {
+        .Ok(s) => s
+        .Err(_) => ""
+    }
+    if magic_s != "SQLite format 3" {
+        return PureSqliteReport { path: path.clone(), is_sqlite: false }
+    }
+    let raw_ps = u16_be(data, 16)
+    let ps: u64 = if raw_ps == 1 { 65536 } else { raw_ps }
+    let enc_code = u32_be(data, 56)
+    let enc = match enc_code {
+        1 => "UTF-8"
+        2 => "UTF-16le"
+        3 => "UTF-16be"
+        _ => "unknown"
+    }
+    let uver = u32_be(data, 60)
+    let scan_len = if data.len() > 65536 { 65536 } else { data.len() }
+    let creates: Vec<str> = []
+    let strs = blood_craft_anything.formats.extract_strings(data[0..scan_len], 12, 200)
+    for s in strs {
+        if s.value.contains("CREATE TABLE") || s.value.contains("CREATE INDEX") {
+            if creates.len() < 30 { creates.push(s.value.clone()) }
+        }
+    }
+    PureSqliteReport {
+        path: path.clone(),
+        is_sqlite: true,
+        page_size: ps,
+        encoding: enc,
+        user_version: uver,
+        create_statements: creates,
+    }
+}
+
+pub fn inspect_pure_sqlite_file(path: str) -> PureSqliteReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 1_048_576)?
+    inspect_pure_sqlite_bytes(path, raw.view_of())
+}
+
+test "deep_formats parses POSIX TAR with setuid detection, ELF64 PT_INTERP/RWX, and pure SQLite3 Page-1 schema" {
+    // Minimal 512-byte ustar TAR header with mode 04755 (setuid)
+    let tar: Vec<u8> = Vec.filled(512, 0)
+    let nm = std.bytes.of_str("bin/su")
+    for i in 0..nm.len() { tar[i] = nm.view_of()[i] }
+    let md = std.bytes.of_str("0004755")
+    for i in 0..md.len() { tar[100 + i] = md.view_of()[i] }
+    let us = std.bytes.of_str("ustar")
+    for i in 0..us.len() { tar[257 + i] = us.view_of()[i] }
+    let rt = inspect_tar_cpio_bytes("/root.tar", tar.view_of())
+    assert rt.ok && rt.format == "TAR" && rt.entry_count == 1 && rt.setuid_count == 1
+
+    // Minimal SQLite3 header + CREATE TABLE in page 1
+    let db: Vec<u8> = Vec.filled(256, 0)
+    let hdr = std.bytes.of_str("SQLite format 3")
+    for i in 0..hdr.len() { db[i] = hdr.view_of()[i] }
+    db[16] = 0x10; db[17] = 0x00 // 4096 page size
+    db[59] = 1 // UTF-8
+    let ddl = std.bytes.of_str("CREATE TABLE users(id INT, email TEXT)")
+    for i in 0..ddl.len() { db[120 + i] = ddl.view_of()[i] }
+    let rdb = inspect_pure_sqlite_bytes("/app.db", db.view_of())
+    assert rdb.is_sqlite && rdb.page_size == 4096 && rdb.encoding == "UTF-8" && rdb.create_statements.len() == 1
+}

@@ -4,6 +4,16 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-30
+
+### Added
+- **Pure-Blood x86_64 Instruction Decoder & Pseudo-C Lifter (`pseudo_lifter.blood`)**: auto-locates ELF64 `.text`, decodes x86_64 instructions, counts basic blocks, and lifts readable Pseudo-C (`native_pseudo_c`, CLI `pseudo-c`) with zero external disassembler.
+- **RIP-Relative String XREF & CWE Attack-Surface Mapper (`xref_surface.blood`)**: resolves `lea [rip+disp32]` string cross-references into `.rodata` (`native_string_xrefs`, CLI `xrefs`) and maps dangerous sinks across CWE-120/78/79/89/94/134/427 (`attack_surface_map`, CLI `attack-surface`).
+- **Deep Archive, ELF RWX/RPATH & Pure SQLite3 Suite (`deep_formats.blood`)**: POSIX TAR & Linux initramfs CPIO parser with setuid/setgid alerts (`archive_tar_cpio`), ELF64 `PT_INTERP`/RWX/RPATH auditor (`elf_rwx_rpath_audit`), and zero-dependency SQLite3 Page-1 `CREATE TABLE` extractor (`sqlite_pure_schema`).
+- **Multi-Target Workspace Batch Auditor (`batch_audit.blood`)**: scans entire directories with combined format triage, `checksec`, YARA-lite, attack-surface scoring, and `reaproof` (`workspace_batch_audit`, CLI `batch-audit`).
+- **Binary Patch-Diff Engine (`binary_diff_v2.blood`)**: isolates exact patched byte hunks, computes similarity %, and diffs x86_64 prologue deltas (`binary_patch_diff`, CLI `patch-diff`).
+- **Workbench UI v3.0**: added `Decompile & XREF` category, live visual Entropy Heatmap bar chart, inline Pseudo-C viewer, and `PATCH DIFF` button (**68 tools across 21 toolsets**, **32/32 tests passing**).
+
 ## [2.2.0] - 2026-12-30
 
 ### Added

@@ -96,6 +96,14 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "sbom_cyclonedx", toolset: "supply_chain", description: "Pure-Blood CycloneDX 1.5 JSON SBOM generator from ELF NEEDED, Mach-O dylibs, and binary refs (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "entropy_heatmap", toolset: "formats", description: "Pure-Blood sliding-window Shannon entropy heatmap & packed-region detector (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "core_evidence_export", toolset: "core", description: "Export the complete durable investigation & evidence ledger JSON snapshot" },
+        ToolSpec { id: "native_pseudo_c", toolset: "decompile", description: "Pure-Blood x86_64 instruction decoder & Pseudo-C lifter (auto-locates ELF64 .text, zero external disassembler) (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_string_xrefs", toolset: "decompile", description: "Pure-Blood x86_64 RIP-relative lea [rip+disp32] string cross-reference resolver (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "attack_surface_map", toolset: "harden", description: "Pure-Blood CWE sink & attack-surface risk mapper (CWE-120/78/79/89/94/134/427) (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "archive_tar_cpio", toolset: "archives", description: "Pure-Blood POSIX TAR & Linux initramfs CPIO inspector with setuid/setgid risk alerts (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "elf_rwx_rpath_audit", toolset: "harden", description: "Pure-Blood ELF64 PT_INTERP, RWX PT_LOAD segment, and RPATH/RUNPATH hijack auditor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "sqlite_pure_schema", toolset: "archives", description: "Pure-Blood zero-dependency SQLite3 header & Page-1 CREATE TABLE schema extractor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "workspace_batch_audit", toolset: "batch", description: "Recursive multi-target workspace auditor combining triage, checksec, YARA, attack surface, and reaproof (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "binary_patch_diff", toolset: "compare", description: "Pure-Blood binary patch-diff engine extracting exact changed byte hunks, similarity %, and prologue deltas (requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -127,6 +135,8 @@ pub fn init_engine(
         let _ = ts.insert("ai_models")
         let _ = ts.insert("game_engines")
         let _ = ts.insert("supply_chain")
+        let _ = ts.insert("decompile")
+        let _ = ts.insert("batch")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -158,6 +168,8 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("ai_models", "Pure-Blood GGUF and HuggingFace Safetensors AI model weight container inspector"),
         ("game_engines", "Pure-Blood Godot .pck, UnityFS AssetBundle, and Unreal .pak game archive inspector"),
         ("supply_chain", "Pure-Blood CycloneDX 1.5 SBOM & binary dependency graph generator"),
+        ("decompile", "Pure-Blood x86_64 instruction decoder, Pseudo-C lifter, and RIP-relative string XREF resolver"),
+        ("batch", "Multi-target workspace security & format matrix auditor"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -188,7 +200,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain" || n == "decompile" || n == "batch"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -202,6 +214,12 @@ priv struct YaraArg { path: str = "", custom_rule: str = "" }
 
 @derive(std.Json)
 priv struct HeatmapArg { path: str = "", windows: u64 = 32 }
+
+@derive(std.Json)
+priv struct PseudoCArg { path: str = "", offset: u64 = 0, max_insns: u64 = 64 }
+
+@derive(std.Json)
+priv struct BatchArg { path: str = "", max_files: u64 = 40 }
 
 @derive(std.Json)
 priv struct ToolsetArg { name: str = "" }
@@ -1079,6 +1097,136 @@ pub fn dispatch(
             ok: true,
             tool_id: tid.clone(),
             payload_json: std.json.encode(state.investigation),
+        }
+        "native_pseudo_c" => {
+            let arg = std.json.decode<PseudoCArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, offset, max_insns}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.pseudo_lifter.lift_x86_64_file(arg.path, arg.offset, arg.max_insns) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed lifting '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "pseudo_c x86_64 @0x${rep.start_offset}: ${rep.insn_count} insns, ${rep.basic_block_count} blocks",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_string_xrefs" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.xref_surface.find_rip_string_xrefs_file(arg.path, 80) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed XREF scan on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "string_xrefs: ${rep.xref_count} RIP-relative string references in ${rep.scanned_bytes}B",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "attack_surface_map" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.xref_surface.map_attack_surface_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed attack surface scan on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "attack_surface: ${rep.risk_level} (${rep.risk_score}/100), ${rep.sink_count} CWE sinks",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "archive_tar_cpio" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.deep_formats.inspect_tar_cpio_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed TAR/CPIO inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "${rep.format}: ${rep.entry_count} entries, ${rep.setuid_count} setuid/setgid",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "elf_rwx_rpath_audit" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.deep_formats.audit_elf_rwx_rpath_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed ELF RWX/RPATH audit on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "elf_rwx_rpath: interp='${rep.interpreter}', rwx=${rep.rwx_segment_count}, insecure_rpath=${rep.insecure_rpath}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_elf64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "sqlite_pure_schema" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.deep_formats.inspect_pure_sqlite_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed pure SQLite inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "sqlite_pure: page=${rep.page_size}B (${rep.encoding}), ${rep.create_statements.len()} DDL statements",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_sqlite, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "workspace_batch_audit" => {
+            let arg = std.json.decode<BatchArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, max_files}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.batch_audit.audit_directory(arg.path, arg.max_files) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed batch audit on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "batch_audit '${rep.root_dir}': ${rep.files_scanned} files, ${rep.high_risk_count} high-risk, ${rep.total_yara_hits} YARA hits",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "binary_patch_diff" => {
+            let arg = std.json.decode<CompareArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {left_path, right_path}") }
+            let b1 = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.left_path)
+            if !b1.allowed { return fail_result(tid, b1.code, b1.reason) }
+            let b2 = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.right_path)
+            if !b2.allowed { return fail_result(tid, b2.code, b2.reason) }
+            let rep = blood_craft_anything.binary_diff_v2.patch_diff_files(arg.left_path, arg.right_path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed patch diff")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "patch_diff: similarity=${rep.similarity_percent}%, ${rep.changed_bytes}B changed across ${rep.hunk_count} hunks",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }
