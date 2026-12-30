@@ -4,6 +4,13 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Adversarial-Target Shield v2 & Always-On MCP Quarantine (`anti_poison.blood`, `mcp.blood`, 50/50 tests)**:
+  - Expanded `poison-scan` with full counter-poisoning coverage and a deterministic `shield_score` (0-100).
+  - Wired always-on untrusted-output sanitization and quarantine framing directly into MCP `tools/call` and `resources/read`, enforcing a hard 64 KiB token-bomb cap and passive-evidence boundaries while leaving clean JSON payloads untouched.
+
 ## [4.3.0] - 2026-12-30
 
 ### Changed & Added
