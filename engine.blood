@@ -114,6 +114,11 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "binary_graph_svg", toolset: "native", description: "First-party pure-Blood Mermaid-to-SVG & terminal ASCII binary dependency graph renderer (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "regex_binary_scan", toolset: "intel", description: "First-party pure-Blood non-backtracking DFA regex scanner over binary strings (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "web_jwt_inspect", toolset: "js", description: "First-party pure-Blood RFC 7519 JWT protected header inspector (alg, typ, kid)" },
+        ToolSpec { id: "native_dwarf_sources", toolset: "native", description: "First-party pure-Blood binfmt DWARF .debug_line source file & line-table extractor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_pe_imports", toolset: "native", description: "First-party pure-Blood binfmt Windows PE Import Address Table (DLL + Win32 functions) extractor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "archive_ar_list", toolset: "archives", description: "First-party pure-Blood binfmt Unix static library (.a) archive member inspector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "wire_protobuf_decode", toolset: "wire", description: "Pure-Blood schemaless Protobuf wire-format decoder for gRPC/mobile/IPC payloads (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "git_dotgit_forensics", toolset: "intel", description: "Pure-Blood .git/HEAD, config remotes (leaked token detection), and branch refs forensic inspector (requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -148,6 +153,7 @@ pub fn init_engine(
         let _ = ts.insert("decompile")
         let _ = ts.insert("batch")
         let _ = ts.insert("web_browser")
+        let _ = ts.insert("wire")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -182,6 +188,7 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("decompile", "Pure-Blood x86_64 instruction decoder, Pseudo-C lifter, and RIP-relative string XREF resolver"),
         ("batch", "Multi-target workspace security & format matrix auditor"),
         ("web_browser", "Live website Markdown, post-JS HTML, design tokens, and PNG screenshot capture powered by Blood Browser (zero Chromium)"),
+        ("wire", "Pure-Blood schemaless binary wire-protocol decoder (Protobuf)"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -212,7 +219,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain" || n == "decompile" || n == "batch" || n == "web_browser"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain" || n == "decompile" || n == "batch" || n == "web_browser" || n == "wire"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -1377,6 +1384,84 @@ pub fn dispatch(
             let arg = std.json.decode<JwtArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {token}") }
             let rep = blood_craft_anything.blood_std_power.inspect_jwt_token(arg.token)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "native_dwarf_sources" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.binfmt_forensics.inspect_dwarf_sources_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed DWARF inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "dwarf_line: has=${rep.has_debug_line}, ${rep.source_files.len()} source files, ${rep.total_line_rows} line rows",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_pe_imports" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.binfmt_forensics.inspect_pe_imports_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed PE imports on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "pe_imports: ${rep.dll_count} DLLs, ${rep.total_functions} imported functions",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_pe, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "archive_ar_list" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.binfmt_forensics.inspect_ar_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed .a archive inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "ar_archive: ${rep.member_count} members (thin=${rep.thin})",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_ar, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "wire_protobuf_decode" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.wire_protocols.decode_protobuf_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed Protobuf decode on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "protobuf_decode: ${rep.field_count} wire fields in ${rep.scanned_bytes}B",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "git_dotgit_forensics" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.wire_protocols.inspect_dotgit_dir(arg.path)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "git_forensics: head='${rep.head_ref}', remotes=${rep.remotes.len()}, leaked_token=${rep.leaked_token_in_remote}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.has_dotgit, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

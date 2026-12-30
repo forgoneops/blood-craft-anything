@@ -4,6 +4,19 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-30
+
+### Added
+- **First-Party `binfmt` Pure-Blood Forensics (`binfmt_forensics.blood`, zero FFI)**:
+  - `native_dwarf_sources` (`CLI: dwarf-lines`) — DWARF `.debug_line` source-file & line-row extractor.
+  - `native_pe_imports` (`CLI: pe-imports`) — Windows PE Import Address Table (DLL + Win32 API functions) extractor.
+  - `archive_ar_list` (`CLI: ar-list`) — Unix static library `.a` archive member inspector.
+- **Wire Protocols & `.git` Forensics (`wire_protocols.blood`)**:
+  - `wire_protobuf_decode` (`CLI: proto-decode`) — schemaless Protobuf wire-format decoder.
+  - `git_dotgit_forensics` (`CLI: git-forensics`) — pure-Blood `.git/HEAD`, remote URL leaked-token detection, and branch refs inspector (zero `git` subprocess).
+- **Standalone Executive HTML Report (`report_html.blood`)**: XSS-escaped `blood-lang.org`-styled HTML report via `GET /api/report.html`, `EXPORT HTML` Workbench button, and `CLI: report-html`.
+- Total: **83 tools across 23 toolsets**, **40/40 tests passing**, `0` lint, `0` dead, `0` unsafe.
+
 ## [3.2.0] - 2026-12-30
 
 ### Added

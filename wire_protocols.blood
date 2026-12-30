@@ -1,0 +1,161 @@
+namespace blood_craft_anything.wire_protocols
+
+@derive(std.Json, Eq, Show)
+pub struct ProtoField {
+    pub field_number: u64
+    pub wire_type: str
+    pub value_preview: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ProtoDecodeReport {
+    pub path: str
+    pub ok: bool
+    pub scanned_bytes: u64
+    pub field_count: u64
+    pub fields: Vec<ProtoField> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct GitForensicsReport {
+    pub root_dir: str
+    pub has_dotgit: bool
+    pub head_ref: str = ""
+    pub remotes: Vec<str> = []
+    pub leaked_token_in_remote: bool = false
+    pub branch_refs: Vec<str> = []
+}
+
+priv fn read_varint(data: [u8], mut pos: u64) -> Option<u64> {
+    let val: u64 = 0
+    let shift: u64 = 0
+    while pos < data.len() && shift < 64 {
+        let b = data[pos]
+        pos += 1
+        val = val | ((b & 0x7f).to_u64() << shift)
+        if (b & 0x80) == 0 { return .Some(val) }
+        shift += 7
+    }
+    .None
+}
+
+/// Pure-Blood schemaless Protobuf wire-format decoder (for reverse-engineering gRPC/mobile/IPC payloads without `.proto`).
+pub fn decode_protobuf_bytes(path: str, data: [u8], max_fields: u64) -> ProtoDecodeReport {
+    let cap = if max_fields == 0 || max_fields > 120 { 60 } else { max_fields }
+    let fields: Vec<ProtoField> = []
+    let pos: u64 = 0
+    let ok = true
+
+    while pos < data.len() && fields.len() < cap {
+        let .Some(tag) = read_varint(data, mut pos) else { ok = false; break }
+        let fnum = tag >> 3
+        let wtype = tag & 7
+        if fnum == 0 { ok = false; break }
+        match wtype {
+            0 => {
+                let .Some(v) = read_varint(data, mut pos) else { ok = false; break }
+                fields.push(ProtoField { field_number: fnum, wire_type: "varint", value_preview: "${v}" })
+            }
+            1 => {
+                if pos + 8 > data.len() { ok = false; break }
+                pos += 8
+                fields.push(ProtoField { field_number: fnum, wire_type: "fixed64", value_preview: "<8 bytes>" })
+            }
+            2 => {
+                let .Some(n) = read_varint(data, mut pos) else { ok = false; break }
+                if pos + n > data.len() { ok = false; break }
+                let take = if n > 80 { 80 } else { n }
+                let prev = match (try std.text.from_utf8_slice(data[pos..(pos + take)])) {
+                    .Ok(s) => s
+                    .Err(_) => "<${n} binary bytes>"
+                }
+                pos += n
+                fields.push(ProtoField { field_number: fnum, wire_type: "bytes/str", value_preview: prev })
+            }
+            5 => {
+                if pos + 4 > data.len() { ok = false; break }
+                pos += 4
+                fields.push(ProtoField { field_number: fnum, wire_type: "fixed32", value_preview: "<4 bytes>" })
+            }
+            _ => { ok = false; break }
+        }
+    }
+    ProtoDecodeReport {
+        path: path.clone(),
+        ok: ok && !fields.is_empty(),
+        scanned_bytes: pos,
+        field_count: fields.len(),
+        fields,
+    }
+}
+
+pub fn decode_protobuf_file(path: str) -> ProtoDecodeReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 2_097_152)?
+    decode_protobuf_bytes(path, raw.view_of(), 80)
+}
+
+/// Pure-Blood `.git` directory forensic inspector (zero `git` binary, zero FFI):
+/// reads `HEAD`, `config` remotes (flagging leaked tokens in URLs), and `refs/heads`.
+pub fn inspect_dotgit_dir(root_dir: str) -> GitForensicsReport needs { std.sys.Fs } {
+    let gd = if root_dir.ends_with(".git") { root_dir.clone() } else { std.path.join(root_dir, ".git") }
+    let head_p = std.path.join(gd, "HEAD")
+    let has_head = std.sys.Fs.exists(head_p) catch { std.sys.IoError { .. } => false }
+    if !has_head {
+        return GitForensicsReport { root_dir: root_dir.clone(), has_dotgit: false }
+    }
+    let head_ref = match (try std.sys.Fs.read_regular_bounded(head_p, 1024)) {
+        .Ok(b) => (b.to_str() ?? "").trim()
+        .Err(_) => ""
+    }
+    let remotes: Vec<str> = []
+    let leaked = false
+    let cfg_p = std.path.join(gd, "config")
+    if (try std.sys.Fs.read_regular_bounded(cfg_p, 65536)) is .Ok(cb) {
+        let txt = cb.to_str() ?? ""
+        for line in txt.lines() {
+            let t = line.trim()
+            if t.starts_with("url = ") {
+                let u_v: view str = t[6..t.len()]
+                let u = u_v.to_owned().trim()
+                if u.contains("@") && (u.contains("ghp_") || u.contains("github_pat_") || u.contains("token") || u.contains("://")) {
+                    if u.contains("://") && u.contains("@") { leaked = true }
+                }
+                remotes.push(u)
+            }
+        }
+    }
+    let branches: Vec<str> = []
+    let heads_dir = std.path.join(gd, "refs/heads")
+    if (try std.sys.Fs.list(heads_dir)) is .Ok(ents) {
+        for e in ents {
+            if branches.len() < 30 { branches.push(e.name.clone()) }
+        }
+    }
+    GitForensicsReport {
+        root_dir: root_dir.clone(),
+        has_dotgit: true,
+        head_ref,
+        remotes,
+        leaked_token_in_remote: leaked,
+        branch_refs: branches,
+    }
+}
+
+test "wire_protocols decodes schemaless Protobuf wire fields and inspects .git forensics" {
+    // Field 1 (varint) = 42 -> 0x08 0x2a; Field 2 (string) = "blood" -> 0x12 0x05 "blood"
+    let pb = std.bytes.Bytes.new()
+    pb.push_bytes([0x08, 42, 0x12, 5])
+    pb.push_str("blood")
+    let rp = decode_protobuf_bytes("/msg.pb", pb.view_of(), 20)
+    assert rp.ok && rp.field_count == 2
+    assert rp.fields[0].value_preview == "42" && rp.fields[1].value_preview == "blood"
+
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/repo/.git/refs/heads")?
+        std.sys.write_text("/repo/.git/HEAD", "ref: refs/heads/main\n")?
+        std.sys.write_text("/repo/.git/config", "[remote \"origin\"]\n\turl = https://ghp_secret@github.com/org/app.git\n")?
+        std.sys.write_text("/repo/.git/refs/heads/main", "deadbeef\n")?
+        let rg = inspect_dotgit_dir("/repo")
+        assert rg.has_dotgit && rg.head_ref == "ref: refs/heads/main" && rg.leaked_token_in_remote
+    }
+}

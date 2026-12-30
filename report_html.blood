@@ -1,0 +1,45 @@
+namespace blood_craft_anything.report_html
+
+priv fn esc_html(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+/// Generates a standalone, self-contained executive HTML investigation report styled in blood-lang.org obsidian/crimson.
+pub fn render_report_html(state: blood_craft_anything.evidence.InvestigationState) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Blood Craft Anything — Investigation Report</title><style>body{margin:0;background:#090909;color:#EDECE7;font-family:-apple-system,BlinkMacSystemFont,'IBM Plex Sans',sans-serif;padding:36px;max-width:1040px;margin-inline:auto;line-height:1.6}h1,h2{letter-spacing:-0.02em}h1{border-bottom:2px solid #DC1F3A;padding-bottom:10px}h2{margin-top:28px;color:#FFDDD4;font-size:15px;text-transform:uppercase;letter-spacing:0.1em}.card{background:#111;border:1px solid rgba(237,236,231,0.14);padding:14px 18px;margin:10px 0}.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#9E9B95}.badge{display:inline-block;padding:2px 7px;background:#80031F;color:#FFDDD4;font-family:ui-monospace,monospace;font-size:11px;margin-right:8px}</style></head><body>")
+    out.push_str("<h1>Blood Craft Anything — Executive Investigation Report</h1>")
+    out.push_str("<p class=\"mono\">Revision ${state.revision} · Targets: ${state.targets.len()} · Evidence: ${state.evidence.len()} · Cited Findings: ${state.findings.len()}</p>")
+
+    out.push_str("<h2>Targets (${state.targets.len()})</h2>")
+    for t in state.targets {
+        out.push_str("<div class=\"card\"><span class=\"badge\">${esc_html(t.format)}</span><strong>${esc_html(t.path)}</strong><div class=\"mono\">${t.size_bytes} bytes · fp ${esc_html(t.fingerprint)}</div></div>")
+    }
+
+    out.push_str("<h2>Evidence-Backed Findings (${state.findings.len()})</h2>")
+    for f in state.findings {
+        let cites = std.text.join(f.evidence_ids, ", ")
+        out.push_str("<div class=\"card\"><span class=\"badge\">${esc_html(f.id)}</span><strong>${esc_html(f.statement)}</strong><div class=\"mono\">Evidence: ${esc_html(cites)}</div></div>")
+    }
+
+    out.push_str("<h2>Evidence Ledger (${state.evidence.len()})</h2>")
+    for e in state.evidence {
+        out.push_str("<div class=\"card\"><span class=\"badge\">${esc_html(e.id)}</span><strong>${esc_html(e.source_tool)}</strong> — ${esc_html(e.summary)}<div class=\"mono\">Coverage: ${esc_html(e.coverage)}</div></div>")
+    }
+
+    out.push_str("</body></html>")
+    out.to_str() ?? ""
+}
+
+test "report_html renders standalone XSS-escaped HTML investigation report" {
+    let st = blood_craft_anything.evidence.default_state()
+    let _ = blood_craft_anything.evidence.record_evidence(mut st, blood_craft_anything.evidence.EvidenceDraft {
+        kind: .Observed,
+        source_tool: "core_target_open",
+        summary: "ELF64 <script>alert(1)</script>",
+    }, 1)
+    let html = render_report_html(st)
+    assert html.contains("<!DOCTYPE html>")
+    assert html.contains("&lt;script&gt;")
+    assert !html.contains("<script>")
+}

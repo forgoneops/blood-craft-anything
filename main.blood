@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "3.2.0"
+pub const VERSION: str = "3.3.0"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -42,7 +42,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "x86-scan" || a == "arm64-scan" || a == "ghidra" || a == "pcap" || a == "carve" || a == "wasm" || a == "java-class" || a == "dotnet" || a == "sarif" || a == "ai-model" || a == "game-archive" || a == "pyc" || a == "runtime" || a == "sourcemap" || a == "bplist" || a == "checksec" || a == "certs" || a == "yara" || a == "sbom" || a == "heatmap" || a == "pseudo-c" || a == "xrefs" || a == "attack-surface" || a == "tar-cpio" || a == "elf-rwx" || a == "sqlite-pure" || a == "batch-audit" || a == "patch-diff" || a == "web-md" || a == "web-html" || a == "web-shot" || a == "arm64-pseudo-c" || a == "demangle" || a == "full-audit" || a == "pdf-inspect" || a == "graph-svg" || a == "regex-scan" || a == "jwt-inspect" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "x86-scan" || a == "arm64-scan" || a == "ghidra" || a == "pcap" || a == "carve" || a == "wasm" || a == "java-class" || a == "dotnet" || a == "sarif" || a == "ai-model" || a == "game-archive" || a == "pyc" || a == "runtime" || a == "sourcemap" || a == "bplist" || a == "checksec" || a == "certs" || a == "yara" || a == "sbom" || a == "heatmap" || a == "pseudo-c" || a == "xrefs" || a == "attack-surface" || a == "tar-cpio" || a == "elf-rwx" || a == "sqlite-pure" || a == "batch-audit" || a == "patch-diff" || a == "web-md" || a == "web-html" || a == "web-shot" || a == "arm64-pseudo-c" || a == "demangle" || a == "full-audit" || a == "pdf-inspect" || a == "graph-svg" || a == "regex-scan" || a == "jwt-inspect" || a == "dwarf-lines" || a == "pe-imports" || a == "ar-list" || a == "proto-decode" || a == "git-forensics" || a == "report-html" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
             command = a.clone()
         } else if a == "--agent" {
             if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
@@ -475,6 +475,42 @@ pub fn main() -> u8 {
                 let enc = std.json.encode(rep)
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 if rep.ok { 0u8 } else { 1u8 }
+            }
+            "dwarf-lines" => {
+                let rep = blood_craft_anything.binfmt_forensics.inspect_dwarf_sources_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "pe-imports" => {
+                let rep = blood_craft_anything.binfmt_forensics.inspect_pe_imports_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_pe { 0u8 } else { 1u8 }
+            }
+            "ar-list" => {
+                let rep = blood_craft_anything.binfmt_forensics.inspect_ar_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_ar { 0u8 } else { 1u8 }
+            }
+            "proto-decode" => {
+                let rep = blood_craft_anything.wire_protocols.decode_protobuf_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "git-forensics" => {
+                let rep = blood_craft_anything.wire_protocols.inspect_dotgit_dir(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.has_dotgit { 0u8 } else { 1u8 }
+            }
+            "report-html" => {
+                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
+                let html = blood_craft_anything.report_html.render_report_html(eng.investigation)
+                std.sys.Stdio.write_out("${html}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
             }
             "pipeline" => {
                 let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
