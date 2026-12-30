@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="100% Blood" src="https://img.shields.io/badge/100%25-Blood%20v0.0.26-DC1F3A?style=flat-square">
-  <img alt="103 MCP + CLI Tools" src="https://img.shields.io/badge/tools-103%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
+  <img alt="104 MCP + CLI Tools" src="https://img.shields.io/badge/tools-104%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
   <img alt="MCP 2024-11-05" src="https://img.shields.io/badge/MCP-2024--11--05-163020?style=flat-square&color=2E8B57">
   <img alt="Checksec Grade A" src="https://img.shields.io/badge/checksec-Grade%20A%20(100)-2E8B57?style=flat-square">
   <img alt="Zero Unsafe" src="https://img.shields.io/badge/unsafe-0%20blocks-3a3a3a?style=flat-square">
@@ -35,7 +35,7 @@
 <p align="center">
   <img src="assets/promo.gif" alt="Blood Craft Anything promotional walkthrough: hero overview, 4-stage Clean Room pipeline, and live Blood-styled Workbench UI" width="100%">
   <br>
-  <sub><b>Blood Craft Anything v4.0.0:</b> 103 pure-Blood tools across 26 toolsets — study any binary, DB, or live URL (zero Chromium), synthesize a standalone 7-file Blood app with WCAG-AA anti-slop UI (<code>craft</code>), and verify automatically. (<a href="assets/promo.mp4">Download MP4</a>)</sub>
+  <sub><b>Blood Craft Anything v4.2.0:</b> 104 pure-Blood tools across 26 toolsets — study any binary, DB, or live URL (zero Chromium), detect &amp; neutralize BLA / prompt-injection traps (<code>poison-scan</code>), synthesize a standalone 8-file Blood app with WCAG-AA UI &amp; HTTP server (<code>craft</code>), and verify automatically. (<a href="assets/promo.mp4">Download MP4</a>)</sub>
 </p>
 
 <br>
@@ -56,7 +56,7 @@
     </td>
     <td width="25%" valign="top">
       <h3>Agent-ready MCP</h3>
-      103 tools across 26 dynamic toolsets, each one both a CLI subcommand and a spec-compliant <b>MCP 2024-11-05</b> tool with JSON Schema, object arguments, and <code>evidence://</code> resources.
+      104 tools across 26 dynamic toolsets, each one both a CLI subcommand and a spec-compliant <b>MCP 2024-11-05</b> tool with JSON Schema, object arguments, and <code>evidence://</code> resources.
     </td>
   </tr>
 </table>
@@ -82,8 +82,8 @@ Blood Craft Anything is inspired by [Craft Anything](https://github.com/storytol
 | **UI & Delivery** | Native desktop app (`egui`, macOS/Win/Linux) | Zero-install local **Workbench UI** (`127.0.0.1:4174`, Apple HIG + `⌘K` Command Palette + live Entropy Heatmap & Pseudo-C viewer + `blood-lang.org` crimson-obsidian theme, zero `innerHTML`) + CLI + drop-in **MCP 2024-11-05** |
 | **First-Party Blood Packages** | Rust crates + external tools | Powered by 16 BLAKE3-verified pure-Blood packages (`binfmt`, `pdf`, `mermaid`, `regex`, `jwt`, `cbor`, `msgpack`, `toml`, `yaml`, `http`, `color`, `xml`) + `blood-browser` — zero FFI, zero Chromium, zero `readelf`/`nm`/`objdump`/`sqlite3` |
 | **Live Website Inspection** | Chromium / Playwright | Native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** integration (`web-md`, `web-html`, `web-shot`, `web-links`, `web-meta`) — 100% Blood, **zero Chromium**, 20ms screenshots, 34x less RAM |
-| **Anti-Slop UI & Design Tokens** | Not built-in | Pure-Blood **Anti-Slop UI/UX Critic & WCAG 2.1 sRGB Contrast Auditor** (`ui-audit`) + **WCAG-AA Design Token Synthesizer** (`design-tokens`, 5 curated archetypes) enforcing Grade A zero-slop UI on every `craft` build |
-| **Where Original Craft Anything is Larger** | 300+ tools including desktop GUI workflows, Unity/Unreal GUI project drivers, native OS installers | Focused **103-tool** standalone static/decompile/web/synthesis/CLI/MCP/security powerhouse that compiles in seconds and runs anywhere with zero Chromium and zero desktop dependencies |
+| **Anti-Slop UI & BLA Resilience** | Not built-in | Pure-Blood **Anti-Slop UI/UX Critic & WCAG 2.1 Design Tokens** (`ui-audit`, `design-tokens`) + **Counter-Poisoning & BLA Detector** (`poison-scan`) resilient against prompt-injection and token-exhaustion traps |
+| **Where Original Craft Anything is Larger** | 300+ tools including desktop GUI workflows, Unity/Unreal GUI project drivers, native OS installers | Focused **104-tool** standalone static/decompile/web/synthesis/CLI/MCP/security powerhouse that compiles in seconds and runs anywhere with zero Chromium and zero desktop dependencies |
 
 <br>
 
@@ -188,10 +188,10 @@ Run reverse-engineering and reconstruction commands directly:
 ## Status
 
 > [!IMPORTANT]
-> **Release `v4.0.0` (verified on Linux x86_64):**
-> - **47/47 unit & integration tests passing** (including automated Grade A anti-slop self-audit of the Workbench UI), `0` lint findings, `0` dead definitions, `0` FFI, `0` unsafe blocks.
-> - **103 tools across 26 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the Apple HIG Workbench UI (`⌘K` Command Palette), powered by 16 first-party pure-Blood packages and native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** (zero Chromium).
-> - Includes the standalone **`craft`** synthesis engine + **Anti-Slop UI Critic & WCAG 2.1 Design Token Synthesizer** (`ui-audit`, `design-tokens`) so synthesized Blood apps ship with Grade A accessibility, contrast, and typography out of the box.
+> **Release `v4.2.0` (verified on Linux x86_64):**
+> - **48/48 unit & integration tests passing** (including automated Grade A anti-slop self-audit of the Workbench UI), `0` lint findings, `0` dead definitions, `0` FFI, `0` unsafe blocks.
+> - **104 tools across 26 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the Apple HIG Workbench UI (`⌘K` Command Palette), powered by 16 first-party pure-Blood packages and native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** (zero Chromium).
+> - Includes the standalone **`craft`** v2 synthesis engine (8-file Blood app + native HTTP server), **Anti-Slop UI Critic** (`ui-audit`, `design-tokens`), and **Counter-Poisoning / BLA resilience** (`poison-scan`).
 > - Inspired by [Craft Anything](https://github.com/storytold/craft-anything) and built natively in [Blood](https://blood-lang.org/).
 
 ## Credits & Built With

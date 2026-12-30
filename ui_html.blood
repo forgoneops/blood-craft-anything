@@ -258,14 +258,14 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
       <div class="stat"><div class="stat-k">Targets</div><div class="stat-v" id="statTargets">0</div></div>
       <div class="stat"><div class="stat-k">Evidence</div><div class="stat-v" id="statEvidence">0</div></div>
       <div class="stat"><div class="stat-k">Cited Findings</div><div class="stat-v" id="statFindings">0</div></div>
-      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">103</div></div>
+      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">104</div></div>
     </div>
 
     <section class="pane active" id="pane-study">
       <div class="card">
         <div class="card-head">
           <h2>Format-Aware Target Inspection</h2>
-          <span class="muted mono">103 tools · 26 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
+          <span class="muted mono">104 tools · 26 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
         </div>
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary, .apk, .gguf, .pcap, .asar, or firmware" style="flex:1" aria-label="Target file path">
@@ -282,7 +282,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
         <div id="visualStrip" style="display:none;margin-top:12px;padding:12px 14px;background:var(--recessed);border:1px solid var(--rim);clip-path:var(--cut-sm)"></div>
         <div class="output-shell">
           <div class="output-bar">
-            <span id="triageStatus">READY · Press ⌘K to search any of the 103 tools</span>
+            <span id="triageStatus">READY · Press ⌘K to search any of the 104 tools</span>
             <button class="ghost" id="btnCopyOut" type="button" style="min-height:26px;padding:3px 9px;font-size:10px">COPY JSON</button>
           </div>
           <pre id="triageOut" class="mono output-body">No inspection run yet.</pre>
@@ -400,7 +400,7 @@ const CATEGORIES = {
   security: [
     ['FULL AUDIT', 'core_full_audit'], ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'],
     ['ELF RWX/RPATH', 'elf_rwx_rpath_audit'], ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'],
-    ['REAPROOF', 'reaproof_audit'], ['SHA256', 'hash_multi_digest'], ['IMPHASH', 'binary_imphash'], ['TLS SCAN', 'tls_pinning_scan'], ['XOR SCAN', 'deobf_xor_bruteforce'], ['B64 HARV', 'deobf_base64_harvest'], ['CFG AUDIT', 'config_audit_manifest'], ['SARIF ONE', 'core_sarif_export_file'], ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract'], ['GIT .git', 'git_dotgit_forensics']
+    ['REAPROOF', 'reaproof_audit'], ['POISON SCAN', 'anti_poison_scan'], ['SHA256', 'hash_multi_digest'], ['IMPHASH', 'binary_imphash'], ['TLS SCAN', 'tls_pinning_scan'], ['XOR SCAN', 'deobf_xor_bruteforce'], ['B64 HARV', 'deobf_base64_harvest'], ['CFG AUDIT', 'config_audit_manifest'], ['SARIF ONE', 'core_sarif_export_file'], ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract'], ['GIT .git', 'git_dotgit_forensics']
   ]
 };
 let deepMode = false;
