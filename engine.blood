@@ -139,6 +139,7 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "core_sarif_export_file", toolset: "harden", description: "One-shot CI SARIF 2.1.0 generator combining YARA-lite and CWE attack-surface findings for a target (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "ui_anti_slop_audit", toolset: "design", description: "Pure-Blood Anti-Slop UI/UX critic, WCAG 2.1 sRGB contrast verifier, and accessibility/performance auditor for HTML/CSS/TSX files or live URLs" },
         ToolSpec { id: "ui_design_tokens", toolset: "design", description: "Pure-Blood WCAG-AA-verified Design System Token synthesizer (5 curated non-slop archetypes + target color adaptation)" },
+        ToolSpec { id: "anti_poison_scan", toolset: "intel", description: "Pure-Blood Counter-Poisoning & BLA (Blind LLM Agents) detector: catches indirect prompt injection, honey SourceMaps, opaque-predicate bloat, SQLite virtual traps, and token-exhaustion padding (requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -1641,6 +1642,13 @@ pub fn dispatch(
             let arch = if arg.path.trim().is_empty() { "editorial-obsidian" } else { arg.path.trim() }
             let pack = blood_craft_anything.ui_craft_critic.synthesize_design_tokens(arch, [])
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(pack) }
+        }
+        "anti_poison_scan" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.anti_poison.scan_anti_poison_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed anti-poison scan") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

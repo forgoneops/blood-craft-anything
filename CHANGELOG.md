@@ -4,6 +4,12 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] - 2026-12-30
+
+### Added
+- **Counter-Poisoning & BLA Defense (`anti_poison.blood`, 104 tools / 26 toolsets, 48/48 tests)**:
+  - `anti_poison_scan` (`CLI: poison-scan`, Workbench `POISON SCAN` button) — detects and quarantines Counter-REA / BLA poisoning, indirect prompt injection, decoy metadata, and token-exhaustion traps before they enter an agent's context.
+
 ## [4.1.0] - 2026-12-30
 
 ### Added
