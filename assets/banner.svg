@@ -48,7 +48,7 @@
   <!-- Metric pills -->
   <g font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="15" font-weight="700">
     <polygon points="88,616 266,616 278,628 278,668 100,668 88,656" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
-    <text x="183" y="648" text-anchor="middle" fill="#EDECE7">68 TOOLS / 21 SETS</text>
+    <text x="183" y="648" text-anchor="middle" fill="#EDECE7">71 TOOLS / 22 SETS</text>
 
     <polygon points="296,616 468,616 480,628 480,668 308,668 296,656" fill="#111111" stroke="#DC1F3A" stroke-opacity="0.65"/>
     <text x="388" y="648" text-anchor="middle" fill="#FFDDD4">CHECKSEC A (100)</text>

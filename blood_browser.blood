@@ -1,0 +1,123 @@
+namespace blood_craft_anything.blood_browser
+
+@derive(std.Json, Eq, Show)
+pub struct WebHtmlReport {
+    pub url: str
+    pub ok: bool
+    pub html_bytes: u64 = 0
+    pub endpoints: Vec<str> = []
+    pub colors: Vec<str> = []
+    pub preview: str = ""
+    pub detail: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct WebMarkdownReport {
+    pub url: str
+    pub ok: bool
+    pub markdown: str = ""
+    pub detail: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct WebShotReport {
+    pub url: str
+    pub out_path: str
+    pub ok: bool
+    pub detail: str = ""
+}
+
+pub fn is_valid_http_url(url: str) -> bool {
+    let u = url.trim()
+    (u.starts_with("http://") || u.starts_with("https://")) && !u.contains(" ") && !u.contains("\n")
+}
+
+priv fn find_blood_browser_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("HOME") is .Some(home) {
+        let cand = std.path.join(home, ".local/bin/blood-browser")
+        let ex = std.sys.Fs.exists(cand) catch { std.sys.IoError { .. } => false }
+        if ex { return cand }
+    }
+    "blood-browser"
+}
+
+priv fn run_bb(args: Vec<str>) -> (bool, str) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let bin = find_blood_browser_bin()
+    let cmd = std.sys.Command {
+        program: bin,
+        args: args.clone(),
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 30_000_000_000,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) => {
+            let ok = out.status is .Code { code: 0 } && !out.timed_out
+            let body = if !out.stdout.trim().is_empty() { out.stdout } else { out.stderr }
+            (ok, body)
+        }
+        .Err(_) => (false, "blood_browser_not_found: install from https://github.com/context-dot-dev/blood-browser")
+    }
+}
+
+/// Captures post-JS rendered HTML via Blood Browser (zero Chromium), then extracts endpoints & design tokens.
+pub fn inspect_web_html(url: str) -> WebHtmlReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let u = url.trim()
+    if !is_valid_http_url(u) {
+        return WebHtmlReport { url: u, ok: false, detail: "invalid_url: http:// or https:// required" }
+    }
+    let (ok, body) = run_bb(["html", u.clone()])
+    if !ok {
+        return WebHtmlReport { url: u, ok: false, detail: body.trim() }
+    }
+    let js = blood_craft_anything.js_web.scan_js_text(u, body)
+    let taste = blood_craft_anything.har_taste.extract_taste_text(u, body)
+    let cap = if body.len() > 800 { 800 } else { body.len() }
+    let prev_v: view str = body[0..cap]
+    WebHtmlReport {
+        url: u,
+        ok: true,
+        html_bytes: body.len(),
+        endpoints: js.endpoints,
+        colors: taste.colors,
+        preview: prev_v.to_owned(),
+        detail: "rendered_by_blood_browser",
+    }
+}
+
+/// Clean-Room safe visible page Markdown capture via Blood Browser (no Chromium).
+pub fn inspect_web_markdown(url: str) -> WebMarkdownReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let u = url.trim()
+    if !is_valid_http_url(u) {
+        return WebMarkdownReport { url: u, ok: false, detail: "invalid_url: http:// or https:// required" }
+    }
+    let (ok, body) = run_bb(["markdown", u.clone()])
+    if !ok {
+        return WebMarkdownReport { url: u, ok: false, detail: body.trim() }
+    }
+    WebMarkdownReport { url: u, ok: true, markdown: body.trim(), detail: "rendered_by_blood_browser" }
+}
+
+/// Captures a PNG screenshot of a live URL via Blood Browser (20ms, zero Chromium).
+pub fn capture_web_screenshot(url: str, out_path: str) -> WebShotReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let u = url.trim()
+    let out = out_path.trim()
+    if !is_valid_http_url(u) || out.is_empty() {
+        return WebShotReport { url: u, out_path: out, ok: false, detail: "invalid_url_or_out_path" }
+    }
+    let (ok, body) = run_bb(["screenshot", u.clone(), "-o", out.clone()])
+    WebShotReport {
+        url: u,
+        out_path: out,
+        ok,
+        detail: if ok { "screenshot_saved_by_blood_browser" } else { body.trim() },
+    }
+}
+
+test "blood_browser validates http/https URLs and rejects file:// or malformed inputs" {
+    assert is_valid_http_url("https://blood-lang.org/")
+    assert is_valid_http_url("http://127.0.0.1:4174/")
+    assert !is_valid_http_url("file:///etc/passwd")
+    assert !is_valid_http_url("https://evil.test; rm -rf /")
+}

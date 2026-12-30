@@ -12,7 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Deep Archive, ELF RWX/RPATH & Pure SQLite3 Suite (`deep_formats.blood`)**: POSIX TAR & Linux initramfs CPIO parser with setuid/setgid alerts (`archive_tar_cpio`), ELF64 `PT_INTERP`/RWX/RPATH auditor (`elf_rwx_rpath_audit`), and zero-dependency SQLite3 Page-1 `CREATE TABLE` extractor (`sqlite_pure_schema`).
 - **Multi-Target Workspace Batch Auditor (`batch_audit.blood`)**: scans entire directories with combined format triage, `checksec`, YARA-lite, attack-surface scoring, and `reaproof` (`workspace_batch_audit`, CLI `batch-audit`).
 - **Binary Patch-Diff Engine (`binary_diff_v2.blood`)**: isolates exact patched byte hunks, computes similarity %, and diffs x86_64 prologue deltas (`binary_patch_diff`, CLI `patch-diff`).
-- **Workbench UI v3.0**: added `Decompile & XREF` category, live visual Entropy Heatmap bar chart, inline Pseudo-C viewer, and `PATCH DIFF` button (**68 tools across 21 toolsets**, **32/32 tests passing**).
+- **Native Blood Browser Integration (`blood_browser.blood`, zero Chromium)**: live website Clean-Room Markdown (`web_blood_markdown`, CLI `web-md`), post-JS HTML + endpoint/design-token capture (`web_blood_html`, CLI `web-html`), and 20ms PNG screenshots (`web_blood_screenshot`, CLI `web-shot`) powered by [Blood Browser](https://github.com/context-dot-dev/blood-browser).
+- **Workbench UI v3.0**: added `Decompile & XREF` category, live visual Entropy Heatmap bar chart, inline Pseudo-C viewer, `WEB MD`/`WEB HTML` actions, and `PATCH DIFF` button (**71 tools across 22 toolsets**, **33/33 tests passing**).
 
 ## [2.2.0] - 2026-12-30
 

@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="100% Blood" src="https://img.shields.io/badge/100%25-Blood%20v0.0.26-DC1F3A?style=flat-square">
-  <img alt="68 MCP + CLI Tools" src="https://img.shields.io/badge/tools-68%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
+  <img alt="71 MCP + CLI Tools" src="https://img.shields.io/badge/tools-71%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
   <img alt="MCP 2024-11-05" src="https://img.shields.io/badge/MCP-2024--11--05-163020?style=flat-square&color=2E8B57">
   <img alt="Checksec Grade A" src="https://img.shields.io/badge/checksec-Grade%20A%20(100)-2E8B57?style=flat-square">
   <img alt="Zero Unsafe" src="https://img.shields.io/badge/unsafe-0%20blocks-3a3a3a?style=flat-square">
@@ -56,7 +56,7 @@
     </td>
     <td width="25%" valign="top">
       <h3>Agent-ready MCP</h3>
-      68 tools across 21 dynamic toolsets, each one both a CLI subcommand and a spec-compliant <b>MCP 2024-11-05</b> tool with JSON Schema, object arguments, and <code>evidence://</code> resources.
+      71 tools across 22 dynamic toolsets, each one both a CLI subcommand and a spec-compliant <b>MCP 2024-11-05</b> tool with JSON Schema, object arguments, and <code>evidence://</code> resources.
     </td>
   </tr>
 </table>
@@ -80,7 +80,8 @@ Blood Craft Anything is inspired by [Craft Anything](https://github.com/storytol
 | **Epistemic Gating** | Freeform notes & evidence | Strict typed `ClaimKind` (`Observed` / `Derived` / `Inferred`) — findings without a valid `ev-*` citation are rejected at runtime |
 | **Reconstruction Target** | Generates apps in arbitrary external stacks | **Build-in-Blood v2**: scaffolds multi-module Blood (`package.blood`, `spec.blood`, `main.blood`, `SPEC.md`), auto-runs `blood check`/`lint`/`test`/`build` + `reaproof` |
 | **UI & Delivery** | Native desktop app (`egui`, macOS/Win/Linux) | Zero-install local **Workbench UI** (`127.0.0.1:4174`, Apple HIG + `⌘K` Command Palette + live Entropy Heatmap & Pseudo-C viewer + `blood-lang.org` crimson-obsidian theme, zero `innerHTML`) + CLI + drop-in **MCP 2024-11-05** |
-| **Where Original Craft Anything is Larger** | 300+ tools including interactive browser automation, live web visual diffing, Unity/Unreal GUI project drivers, native OS installers | Focused 68-tool static/decompile/CLI/MCP/security powerhouse designed to compile in seconds and run anywhere with zero desktop dependencies |
+| **Live Website Inspection** | Chromium / Playwright | Native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** integration (`web-md`, `web-html`, `web-shot`) — 100% Blood, **zero Chromium**, 20ms screenshots, 34x less RAM |
+| **Where Original Craft Anything is Larger** | 300+ tools including desktop GUI workflows, Unity/Unreal GUI project drivers, native OS installers | Focused 71-tool static/decompile/web/CLI/MCP/security powerhouse designed to compile in seconds and run anywhere with zero Chromium and zero desktop dependencies |
 
 <br>
 
@@ -177,8 +178,8 @@ Run reverse-engineering and reconstruction commands directly:
 
 > [!IMPORTANT]
 > **Release `v3.0.0` (verified on Linux x86_64):**
-> - **32/32 unit & integration tests passing**, `0` lint findings, `0` dead definitions, `0` unsafe blocks.
-> - **68 tools across 21 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the Apple HIG Workbench UI (`⌘K` Command Palette).
+> - **33/33 unit & integration tests passing**, `0` lint findings, `0` dead definitions, `0` unsafe blocks.
+> - **71 tools across 22 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the Apple HIG Workbench UI (`⌘K` Command Palette), with native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** integration (zero Chromium).
 > - Inspired by [Craft Anything](https://github.com/storytold/craft-anything) and built natively in [Blood](https://blood-lang.org/).
 
 ## License

@@ -257,14 +257,14 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
       <div class="stat"><div class="stat-k">Targets</div><div class="stat-v" id="statTargets">0</div></div>
       <div class="stat"><div class="stat-k">Evidence</div><div class="stat-v" id="statEvidence">0</div></div>
       <div class="stat"><div class="stat-k">Cited Findings</div><div class="stat-v" id="statFindings">0</div></div>
-      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">68</div></div>
+      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">71</div></div>
     </div>
 
     <section class="pane active" id="pane-study">
       <div class="card">
         <div class="card-head">
           <h2>Format-Aware Target Inspection</h2>
-          <span class="muted mono">68 tools · 21 toolsets · 100% pure-Blood static parsers &amp; Pseudo-C</span>
+          <span class="muted mono">71 tools · 22 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
         </div>
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary, .apk, .gguf, .pcap, .asar, or firmware" style="flex:1" aria-label="Target file path">
@@ -281,7 +281,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
         <div id="visualStrip" style="display:none;margin-top:12px;padding:12px 14px;background:var(--recessed);border:1px solid var(--rim);clip-path:var(--cut-sm)"></div>
         <div class="output-shell">
           <div class="output-bar">
-            <span id="triageStatus">READY · Press ⌘K to search any of the 68 tools</span>
+            <span id="triageStatus">READY · Press ⌘K to search any of the 71 tools</span>
             <button class="ghost" id="btnCopyOut" type="button" style="min-height:26px;padding:3px 9px;font-size:10px">COPY JSON</button>
           </div>
           <pre id="triageOut" class="mono output-body">No inspection run yet.</pre>
@@ -359,7 +359,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
 }</pre>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Registered Toolsets (21)</h2></div>
+        <div class="card-head"><h2>Registered Toolsets (22)</h2></div>
         <div id="tsList"></div>
       </div>
     </section>
@@ -393,7 +393,8 @@ const CATEGORIES = {
   archives: [
     ['ZIP/APK', 'archive_zip_list'], ['TAR/CPIO', 'archive_tar_cpio'], ['ASAR', 'archive_asar_show'],
     ['SQLITE PURE', 'sqlite_pure_schema'], ['JS/IPC', 'js_bundle_scan'], ['SOURCEMAP', 'sourcemap_inspect'],
-    ['PCAP', 'network_pcap_inspect'], ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste']
+    ['PCAP', 'network_pcap_inspect'], ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste'],
+    ['WEB MD', 'web_blood_markdown'], ['WEB HTML', 'web_blood_html']
   ],
   security: [
     ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'], ['ELF RWX/RPATH', 'elf_rwx_rpath_audit'],

@@ -104,6 +104,9 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "sqlite_pure_schema", toolset: "archives", description: "Pure-Blood zero-dependency SQLite3 header & Page-1 CREATE TABLE schema extractor (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "workspace_batch_audit", toolset: "batch", description: "Recursive multi-target workspace auditor combining triage, checksec, YARA, attack surface, and reaproof (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "binary_patch_diff", toolset: "compare", description: "Pure-Blood binary patch-diff engine extracting exact changed byte hunks, similarity %, and prologue deltas (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "web_blood_markdown", toolset: "web_browser", description: "Clean-Room safe live website Markdown capture via Blood Browser (zero Chromium)" },
+        ToolSpec { id: "web_blood_html", toolset: "web_browser", description: "Post-JS rendered HTML + endpoint & design-token capture via Blood Browser (zero Chromium, requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "web_blood_screenshot", toolset: "web_browser", description: "Capture live website PNG screenshot via Blood Browser (20ms, zero Chromium, requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -137,6 +140,7 @@ pub fn init_engine(
         let _ = ts.insert("supply_chain")
         let _ = ts.insert("decompile")
         let _ = ts.insert("batch")
+        let _ = ts.insert("web_browser")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -170,6 +174,7 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("supply_chain", "Pure-Blood CycloneDX 1.5 SBOM & binary dependency graph generator"),
         ("decompile", "Pure-Blood x86_64 instruction decoder, Pseudo-C lifter, and RIP-relative string XREF resolver"),
         ("batch", "Multi-target workspace security & format matrix auditor"),
+        ("web_browser", "Live website Markdown, post-JS HTML, design tokens, and PNG screenshot capture powered by Blood Browser (zero Chromium)"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -200,7 +205,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain" || n == "decompile" || n == "batch"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain" || n == "decompile" || n == "batch" || n == "web_browser"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -220,6 +225,12 @@ priv struct PseudoCArg { path: str = "", offset: u64 = 0, max_insns: u64 = 64 }
 
 @derive(std.Json)
 priv struct BatchArg { path: str = "", max_files: u64 = 40 }
+
+@derive(std.Json)
+priv struct WebUrlArg { url: str = "", path: str = "" }
+
+@derive(std.Json)
+priv struct WebShotArg { url: str = "", out_path: str = "" }
 
 @derive(std.Json)
 priv struct ToolsetArg { name: str = "" }
@@ -1227,6 +1238,46 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "web_blood_markdown" => {
+            let arg = std.json.decode<WebUrlArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {url}") }
+            let target_u = if !arg.url.trim().is_empty() { arg.url.trim() } else { arg.path.trim() }
+            let rep = blood_craft_anything.blood_browser.inspect_web_markdown(target_u)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "blood-browser markdown '${rep.url}' (${rep.markdown.len()}B)",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "web_blood_html" => {
+            let arg = std.json.decode<WebUrlArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {url}") }
+            let target_u = if !arg.url.trim().is_empty() { arg.url.trim() } else { arg.path.trim() }
+            let rep = blood_craft_anything.blood_browser.inspect_web_html(target_u)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "blood-browser html '${rep.url}': ${rep.html_bytes}B, ${rep.endpoints.len()} endpoints, ${rep.colors.len()} colors",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "web_blood_screenshot" => {
+            let arg = std.json.decode<WebShotArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {url, out_path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.write_root, arg.out_path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.blood_browser.capture_web_screenshot(arg.url, arg.out_path)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "blood-browser screenshot '${rep.url}' -> ${rep.out_path}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }
