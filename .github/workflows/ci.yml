@@ -1,0 +1,33 @@
+name: Blood CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Check, Lint, Dead-Code, Test & Build
+        run: |
+          blood pkg lock
+          blood check
+          blood lint
+          blood lint --dead --entry blood_craft_anything.main
+          blood test
+          blood build -o blood-craft-anything
+
+      - name: Live Binary Verification (doctor + checksec + full-audit)
+        run: |
+          ./blood-craft-anything doctor
+          ./blood-craft-anything checksec ./blood-craft-anything
+          ./blood-craft-anything full-audit ./blood-craft-anything

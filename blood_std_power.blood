@@ -1,0 +1,159 @@
+namespace blood_craft_anything.blood_std_power
+
+@derive(std.Json, Eq, Show)
+pub struct PdfForensicReport {
+    pub path: str
+    pub ok: bool
+    pub page_count: u64 = 0
+    pub text_bytes: u64 = 0
+    pub text_preview: str = ""
+    pub detail: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct GraphSvgReport {
+    pub path: str
+    pub ok: bool
+    pub node_count: u64 = 0
+    pub svg: str = ""
+    pub ascii_diagram: str = ""
+    pub detail: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct RegexScanReport {
+    pub path: str
+    pub pattern: str
+    pub ok: bool
+    pub match_count: u64 = 0
+    pub matches: Vec<str> = []
+    pub detail: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct JwtInspectReport {
+    pub ok: bool
+    pub alg: str = ""
+    pub typ: str = ""
+    pub kid: str = ""
+    pub detail: str = ""
+}
+
+/// First-party pure-Blood `pdf` package forensic extractor (zero poppler/pdftotext required).
+pub fn inspect_pdf_file(path: str) -> PdfForensicReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let data = raw.view_of()
+    let doc = match (try pdf.parse_doc(data)) {
+        .Ok(d) => d
+        .Err(e) => return PdfForensicReport { path: path.clone(), ok: false, detail: pdf.format_pdf_error(e) }
+    }
+    let pages = match (try pdf.collect_pages(data, mut doc)) {
+        .Ok(p) => p
+        .Err(e) => return PdfForensicReport { path: path.clone(), ok: false, detail: pdf.format_pdf_error(e) }
+    }
+    let out = std.bytes.Bytes.new()
+    let extract_note = match (try pdf.extract_all_text(data, mut doc, pages.view_of(), mut out)) {
+        .Ok(_) => "blood_pkg_pdf_pure"
+        .Err(e) => pdf.format_pdf_error(e)
+    }
+    let txt = out.to_str() ?? ""
+    let cap = if txt.len() > 1024 { 1024 } else { txt.len() }
+    let prev_v: view str = txt[0..cap]
+    PdfForensicReport {
+        path: path.clone(),
+        ok: true,
+        page_count: pages.len(),
+        text_bytes: txt.len(),
+        text_preview: prev_v.to_owned(),
+        detail: extract_note,
+    }
+}
+
+/// First-party pure-Blood `mermaid` package renderer: turns binary dependency graphs into real SVG + terminal ASCII diagrams.
+pub fn render_binary_graph_svg(path: str) -> GraphSvgReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let g = blood_craft_anything.har_taste.build_binary_graph(path)?
+    let svg = match (try mermaid.render_svg(g.mermaid, mermaid.Style.dark())) {
+        .Ok(s) => s
+        .Err(_) => ""
+    }
+    let ascii = match (try mermaid.render_text(g.mermaid)) {
+        .Ok(a) => a
+        .Err(_) => ""
+    }
+    GraphSvgReport {
+        path: path.clone(),
+        ok: !svg.is_empty(),
+        node_count: g.node_count,
+        svg,
+        ascii_diagram: ascii,
+        detail: "blood_pkg_mermaid_pure",
+    }
+}
+
+/// First-party pure-Blood `regex` DFA engine: runs non-backtracking regex scans over extracted binary strings.
+pub fn regex_scan_bytes(path: str, data: [u8], pattern: str, max_hits: u64) -> RegexScanReport {
+    let pat = pattern.trim()
+    if pat.is_empty() {
+        return RegexScanReport { path: path.clone(), pattern: "", ok: false, detail: "pattern_required" }
+    }
+    let matcher = match (try regex.Matcher.compile(pat, regex.CompileOptions {})) {
+        .Ok(m) => m
+        .Err(_) => return RegexScanReport { path: path.clone(), pattern: pat, ok: false, detail: "invalid_regex" }
+    }
+    let cap = if max_hits == 0 || max_hits > 200 { 60 } else { max_hits }
+    let strs = blood_craft_anything.formats.extract_strings(data, 4, 800)
+    let hits: Vec<str> = []
+    for s in strs {
+        if regex.is_match(matcher, s.value) {
+            if !hits.contains(s.value) {
+                hits.push(s.value.clone())
+                if hits.len() >= cap { break }
+            }
+        }
+    }
+    RegexScanReport {
+        path: path.clone(),
+        pattern: pat,
+        ok: true,
+        match_count: hits.len(),
+        matches: hits,
+        detail: "blood_pkg_regex_dfa",
+    }
+}
+
+pub fn regex_scan_file(path: str, pattern: str, max_hits: u64) -> RegexScanReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    regex_scan_bytes(path, raw.view_of(), pattern, max_hits)
+}
+
+/// First-party pure-Blood `jwt` header inspector (parses compact JWS headers safely without trusting claims).
+pub fn inspect_jwt_token(token: str) -> JwtInspectReport {
+    let t = token.trim()
+    match (try jwt.peek_raw_header_with(t)) {
+        .Ok(h) => {
+            let typ_s = match h.typ { .Some(v) => v, .None => "" }
+            let kid_s = match h.kid { .Some(v) => v, .None => "" }
+            JwtInspectReport {
+                ok: true,
+                alg: h.alg,
+                typ: typ_s,
+                kid: kid_s,
+                detail: "blood_pkg_jwt_pure",
+            }
+        }
+        .Err(_) => JwtInspectReport { ok: false, detail: "malformed_or_unsupported_jwt" }
+    }
+}
+
+test "blood_std_power runs first-party Blood regex DFA, mermaid SVG/ASCII, and jwt inspector" {
+    let sample = std.bytes.of_str("api_v1=https://auth.blood-lang.org/token\nemail=ops@blood-lang.org\n")
+    let rr = regex_scan_bytes("/cfg.bin", sample.view_of(), "[a-z]+@[a-z-]+\\.[a-z]{2,}", 10)
+    assert rr.ok && rr.match_count == 1 && rr.matches[0].contains("ops@blood-lang.org")
+
+    let svg = mermaid.render_svg("flowchart LR\n  A[Target] --> B[Blood]\n", mermaid.Style.dark())?
+    assert svg.contains("<svg")
+
+    // Standard HS256 JWT header {"alg":"HS256","typ":"JWT"} + dummy payload/sig
+    let jr = inspect_jwt_token("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.abc123")
+    assert jr.ok && jr.alg == "HS256" && jr.typ == "JWT"
+}

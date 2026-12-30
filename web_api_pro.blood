@@ -1,0 +1,94 @@
+namespace blood_craft_anything.web_api_pro
+
+@derive(std.Json, Eq, Show)
+pub struct ApiSurfaceReport {
+    pub path: str
+    pub rest_routes: Vec<str> = []
+    pub graphql_hints: Vec<str> = []
+    pub websocket_urls: Vec<str> = []
+    pub cloud_buckets: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct WebBloodJsonReport {
+    pub url: str
+    pub command: str
+    pub ok: bool
+    pub payload: str = ""
+}
+
+/// Discovers REST `/api/...` routes, GraphQL queries, WebSocket `wss://` endpoints, and S3/GCS/Azure/R2 cloud buckets.
+pub fn discover_api_surface_bytes(path: str, data: [u8]) -> ApiSurfaceReport {
+    let strs = blood_craft_anything.formats.extract_strings(data, 6, 800)
+    let rest: Vec<str> = []
+    let gql: Vec<str> = []
+    let ws: Vec<str> = []
+    let buckets: Vec<str> = []
+
+    for s in strs {
+        for tok in s.value.split(" ") {
+            let v = tok.trim().replace("\"", "").replace("'", "").replace("`", "")
+            if (v.starts_with("/api/") || v.starts_with("/v1/") || v.starts_with("/v2/")) && v.len() <= 96 && !rest.contains(v) && rest.len() < 40 {
+                rest.push(v.clone())
+            }
+            if (v.starts_with("wss://") || v.starts_with("ws://")) && !ws.contains(v) && ws.len() < 30 {
+                ws.push(v.clone())
+            }
+            if (v.contains("s3.amazonaws.com") || v.contains("storage.googleapis.com") || v.contains(".blob.core.windows.net") || v.contains("r2.cloudflarestorage.com")) && !buckets.contains(v) && buckets.len() < 30 {
+                buckets.push(v.clone())
+            }
+        }
+        if (s.value.contains("__schema") || s.value.contains("graphql") || s.value.contains("mutation ")) && gql.len() < 20 {
+            if !gql.contains(s.value) { gql.push(s.value.clone()) }
+        }
+    }
+    ApiSurfaceReport { path: path.clone(), rest_routes: rest, graphql_hints: gql, websocket_urls: ws, cloud_buckets: buckets }
+}
+
+pub fn discover_api_surface_file(path: str) -> ApiSurfaceReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    discover_api_surface_bytes(path, raw.view_of())
+}
+
+priv fn run_bb_cmd(sub: str, url: str) -> WebBloodJsonReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let u = url.trim()
+    if !blood_craft_anything.blood_browser.is_valid_http_url(u) {
+        return WebBloodJsonReport { url: u, command: sub.clone(), ok: false, payload: "invalid_url" }
+    }
+    let bin = if std.sys.Env.var("HOME") is .Some(home) {
+        let c = std.path.join(home, ".local/bin/blood-browser")
+        if (std.sys.Fs.exists(c) catch { std.sys.IoError { .. } => false }) { c } else { "blood-browser" }
+    } else { "blood-browser" }
+    let cmd = std.sys.Command {
+        program: bin,
+        args: [sub.clone(), u.clone()],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 30_000_000_000,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) => {
+            let ok = out.status is .Code { code: 0 } && !out.timed_out
+            let body = if !out.stdout.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() }
+            WebBloodJsonReport { url: u, command: sub.clone(), ok, payload: body }
+        }
+        .Err(_) => WebBloodJsonReport { url: u, command: sub.clone(), ok: false, payload: "blood_browser_not_found" }
+    }
+}
+
+/// Extracts all post-JS rendered links from a live URL via Blood Browser (`blood-browser links`, zero Chromium).
+pub fn web_blood_links(url: str) -> WebBloodJsonReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    run_bb_cmd("links", url)
+}
+
+/// Extracts live page metadata & OpenGraph tags via Blood Browser (`blood-browser metadata`, zero Chromium).
+pub fn web_blood_metadata(url: str) -> WebBloodJsonReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    run_bb_cmd("metadata", url)
+}
+
+test "web_api_pro discovers REST, GraphQL, WebSocket, and S3 cloud bucket endpoints" {
+    let b = std.bytes.of_str("/api/v1/users wss://rt.app.test/ws https://my-bucket.s3.amazonaws.com/data graphql __schema")
+    let rep = discover_api_surface_bytes("/app.js", b.view_of())
+    assert rep.rest_routes.len() == 1 && rep.websocket_urls.len() == 1 && rep.cloud_buckets.len() == 1 && rep.graphql_hints.len() == 1
+}

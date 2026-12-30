@@ -4,6 +4,64 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-30
+
+### Added — The 103-Tool Pure-Blood Standalone Synthesis & Anti-Slop UI Milestone (103 tools / 26 toolsets, 47/47 tests, 0 FFI, 0 unsafe)
+- **Pure-Blood Anti-Slop UI/UX Critic & WCAG 2.1 Design Token Synthesizer (`ui_craft_critic.blood`)**:
+  - `ui_anti_slop_audit` (`CLI: ui-audit`) — deterministic static & live-URL UI/UX auditor inspired by `pbakaus/impeccable`, `vercel-labs/web-interface-guidelines`, and `dequelabs/axe-core`: detects AI-slop purple gradients, `innerHTML` XSS sinks, non-semantic `<div onclick>`, `transition: all`, missing `:focus-visible`, missing `prefers-reduced-motion`, missing `alt`/`lang`/`viewport`, and verifies WCAG 2.1 sRGB contrast ratios (`>= 4.5:1` AA). Self-audits Blood Craft Anything's own Workbench UI to **Grade A** on every `blood test`.
+  - `ui_design_tokens` (`CLI: design-tokens`) — synthesizes WCAG-AA-verified semantic CSS tokens across 5 non-slop archetypes (`editorial-obsidian`, `swiss-paper`, `industrial-amber`, `clinical-slate`, `brutalist-mono`) with fluid `clamp()` typography, 4px/8px spacing, and automatic contrast-gated target accent adoption.
+- **Standalone Craft-Anything-in-Blood Synthesis Engine (`craft_synth.blood`)**:
+  - `craft_anything` (`CLI: craft <target_or_url> <out_dir> [project_name] [agent_cli]`) — unified end-to-end engine that studies any native binary, SQLite DB, web bundle, or live URL (via **Blood Browser**, zero Chromium), extracts CLI flags, env vars, API routes, SQL schemas, and design colors, generates a complete 7-file Blood project (`package.blood`, `blueprint.blood`, `ui.blood` powered by `ui_design_tokens`, `commands.blood`, `main.blood`, `SPEC.md`, `.gitignore`), runs `blood check`/`lint`/`test`/`build`, and verifies `checksec` + `reaproof` + `ui_craft_grade`.
+- **Wire Codecs, Deobfuscation & Config Auditing (`wire_codecs_pro.blood`)**:
+  - `wire_cbor_decode` (`CLI: cbor-decode`) via first-party `cbor` package.
+  - `wire_msgpack_decode` (`CLI: msgpack-decode`) via first-party `msgpack` package.
+  - `deobf_xor_bruteforce` (`CLI: xor-scan`) — single-byte XOR key brute-forcer (`0x01..0xFF`).
+  - `deobf_base64_harvest` (`CLI: b64-harvest`) — embedded Base64 payload harvester & decoder.
+  - `config_audit_manifest` (`CLI: config-audit`) via first-party `toml` & `yaml` packages (detects privileged containers, wildcard CORS, hardcoded secrets, cleartext URLs).
+- **Crypto Forensics, Imphash, x86 ISA & TLS Auditing (`crypto_forensics.blood`)**:
+  - `hash_multi_digest` (`CLI: hash-file`) — pure-Blood FIPS 180-4 SHA-256 + IEEE CRC32 + FNV-1a (zero OpenSSL).
+  - `binary_imphash` (`CLI: imphash`) — deterministic ELF64/PE Import Fingerprint Hash.
+  - `x86_isa_audit` (`CLI: isa-audit`) via first-party `binfmt.scan_x86_64` (AVX/VEX/BMI/FMA baseline check).
+  - `tls_pinning_scan` (`CLI: tls-scan`) — detects TLS pinning & insecure verification bypasses.
+- **Mobile & Apple Security (`mobile_apple_pro.blood`)**:
+  - `android_apk_permissions` (`CLI: apk-perms`) using UTF-8 + `binfmt.find_utf16_strings` (dangerous permissions, `usesCleartextTraffic`, `debuggable`).
+  - `apple_macho_entitlements` (`CLI: apple-entitlements`) — XML plist code-signing entitlement auditor.
+  - `swift_demangle_scan` (`CLI: swift-symbols`) — Swift `$s`/`_$s` symbol scanner.
+- **Web API & Blood Browser Pro (`web_api_pro.blood`)**:
+  - `api_surface_discover` (`CLI: api-discover`) — REST `/api/`, GraphQL, WebSocket `wss://`, and S3/GCS/Azure/R2 cloud bucket discovery.
+  - `web_blood_links` (`CLI: web-links`) & `web_blood_metadata` (`CLI: web-meta`) via **Blood Browser** (zero Chromium).
+- **String Intelligence & One-Shot CI SARIF (`sarif_audit.blood`)**:
+  - `binary_strings_stats` (`CLI: strings-stats`) — classifies CLI flags, env vars, URLs, paths, and secrets.
+  - `core_sarif_export_file` (`CLI: sarif-audit`) — one-shot CI SARIF 2.1.0 generator combining YARA-lite + CWE sinks.
+
+## [3.3.0] - 2026-12-30
+
+### Added
+- **First-Party `binfmt` Pure-Blood Forensics (`binfmt_forensics.blood`, zero FFI)**:
+  - `native_dwarf_sources` (`CLI: dwarf-lines`) — DWARF `.debug_line` source-file & line-row extractor.
+  - `native_pe_imports` (`CLI: pe-imports`) — Windows PE Import Address Table (DLL + Win32 API functions) extractor.
+  - `archive_ar_list` (`CLI: ar-list`) — Unix static library `.a` archive member inspector.
+- **Wire Protocols & `.git` Forensics (`wire_protocols.blood`)**:
+  - `wire_protobuf_decode` (`CLI: proto-decode`) — schemaless Protobuf wire-format decoder.
+  - `git_dotgit_forensics` (`CLI: git-forensics`) — pure-Blood `.git/HEAD`, remote URL leaked-token detection, and branch refs inspector (zero `git` subprocess).
+- **Standalone Executive HTML Report (`report_html.blood`)**: XSS-escaped `blood-lang.org`-styled HTML report via `GET /api/report.html`, `EXPORT HTML` Workbench button, and `CLI: report-html`.
+- Total: **83 tools across 23 toolsets**, **40/40 tests passing**, `0` lint, `0` dead, `0` unsafe.
+
+## [3.2.0] - 2026-12-30
+
+### Added
+- **First-Party Pure-Blood Ecosystem Packages (`blood_std_power.blood`)**:
+  - `doc_pdf_inspect` (`CLI: pdf-inspect`) powered by `blood pkg add pdf` (zero `poppler`/`pdftotext`).
+  - `binary_graph_svg` (`CLI: graph-svg`) powered by `blood pkg add mermaid` — renders binary dependency graphs directly to vector **SVG** and terminal **ASCII** in pure Blood.
+  - `regex_binary_scan` (`CLI: regex-scan`) powered by `blood pkg add regex` — non-backtracking DFA regex scanner over binary strings.
+  - `web_jwt_inspect` (`CLI: jwt-inspect`) powered by `blood pkg add jwt` — RFC 7519 JWT protected header inspector.
+- **ARM64 (AArch64) Pseudo-C Lifter (`arm64_lifter.blood`)**: pure-Blood 32-bit fixed-width instruction decoder & Pseudo-C lifter (`native_arm64_pseudo_c`, CLI `arm64-pseudo-c`).
+- **Pure-Blood C++ & Rust Demangler (`demangle.blood`)**: decodes Itanium `_Z`/`_ZN...E` and Rust legacy symbols (`native_demangle`, CLI `demangle`), integrated directly into `native_re.extract_native_symbols`.
+- **Unified Single-Pass Full Audit (`full_audit.blood`)**: combines triage, entropy heatmap, `checksec`, RWX/RPATH, YARA-lite, CWE attack surface, `reaproof`, and CycloneDX SBOM into one executive scorecard (`core_full_audit`, CLI `full-audit`).
+- **Smart Stripped-Binary Disassembly**: `native_re.disassemble_function` falls back cleanly to ELF64 `.text` on stripped binaries.
+- **GitHub Actions CI (`.github/workflows/ci.yml`) & One-Line Installer (`install.sh`)**.
+- Total: **78 tools across 22 toolsets**, **37/37 tests passing**, `0` lint, `0` dead, `0` unsafe.
+
 ## [3.0.0] - 2026-12-30
 
 ### Added

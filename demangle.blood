@@ -1,0 +1,85 @@
+namespace blood_craft_anything.demangle
+
+@derive(std.Json, Eq, Show)
+pub struct DemangleResult {
+    pub raw: str
+    pub demangled: str
+    pub scheme: str
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+/// Pure-Blood Itanium C++ (`_Z...` / `_ZN...E`) and Rust v0/legacy symbol demangler (zero `c++filt` / `nm -C` needed).
+pub fn demangle_symbol(raw: str) -> DemangleResult {
+    let s = raw.trim()
+    // Strip optional leading double underscore (macOS)
+    let work = if s.starts_with("__Z") {
+        let v: view str = s[1..s.len()]
+        v.to_owned()
+    } else { s.clone() }
+
+    if work.starts_with("_ZN") {
+        let parts: Vec<str> = []
+        let pos: u64 = 3
+        while pos < work.len() {
+            if work.byte(pos) == 'E' { break }
+            // Skip optional const/volatile/ref qualifiers 'K', 'V', 'R'
+            if work.byte(pos) == 'K' || work.byte(pos) == 'V' { pos += 1; continue }
+            if !is_digit(work.byte(pos)) { break }
+            let n: u64 = 0
+            while pos < work.len() && is_digit(work.byte(pos)) {
+                n = n * 10 + (work.byte(pos) - '0').to_u64()
+                pos += 1
+            }
+            if n == 0 || pos + n > work.len() { break }
+            let seg_v: view str = work[pos..(pos + n)]
+            let seg = seg_v.to_owned()
+            // Strip Rust legacy hash suffix `$...` or `h<16hex>`
+            if seg.starts_with("h") && seg.len() == 17 {
+                pos += n
+                continue
+            }
+            parts.push(seg.replace("$$LT$$", "<").replace("$$GT$$", ">").replace("$$C$$", ","))
+            pos += n
+        }
+        if !parts.is_empty() {
+            return DemangleResult {
+                raw: s,
+                demangled: std.text.join(parts, "::"),
+                scheme: "itanium_nested",
+            }
+        }
+    }
+
+    if work.starts_with("_Z") && work.len() > 3 && is_digit(work.byte(2)) {
+        let pos: u64 = 2
+        let n: u64 = 0
+        while pos < work.len() && is_digit(work.byte(pos)) {
+            n = n * 10 + (work.byte(pos) - '0').to_u64()
+            pos += 1
+        }
+        if n > 0 && pos + n <= work.len() {
+            let nm_v: view str = work[pos..(pos + n)]
+            return DemangleResult {
+                raw: s,
+                demangled: nm_v.to_owned(),
+                scheme: "itanium_simple",
+            }
+        }
+    }
+
+    DemangleResult { raw: s.clone(), demangled: s, scheme: "plain" }
+}
+
+test "demangle decodes Itanium C++ nested, simple, and Rust legacy mangled symbols" {
+    let r1 = demangle_symbol("_ZN4core3fmt5write17h1234567890abcdefE")
+    assert r1.demangled == "core::fmt::write" && r1.scheme == "itanium_nested"
+
+    let r2 = demangle_symbol("_Z10hello_mainv")
+    assert r2.demangled == "hello_main" && r2.scheme == "itanium_simple"
+
+    let r3 = demangle_symbol("plain_c_fn")
+    assert r3.demangled == "plain_c_fn" && r3.scheme == "plain"
+}

@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "3.0.0"
+pub const VERSION: str = "4.0.0"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -42,7 +42,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "x86-scan" || a == "arm64-scan" || a == "ghidra" || a == "pcap" || a == "carve" || a == "wasm" || a == "java-class" || a == "dotnet" || a == "sarif" || a == "ai-model" || a == "game-archive" || a == "pyc" || a == "runtime" || a == "sourcemap" || a == "bplist" || a == "checksec" || a == "certs" || a == "yara" || a == "sbom" || a == "heatmap" || a == "pseudo-c" || a == "xrefs" || a == "attack-surface" || a == "tar-cpio" || a == "elf-rwx" || a == "sqlite-pure" || a == "batch-audit" || a == "patch-diff" || a == "web-md" || a == "web-html" || a == "web-shot" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "craft" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "x86-scan" || a == "arm64-scan" || a == "ghidra" || a == "pcap" || a == "carve" || a == "wasm" || a == "java-class" || a == "dotnet" || a == "sarif" || a == "ai-model" || a == "game-archive" || a == "pyc" || a == "runtime" || a == "sourcemap" || a == "bplist" || a == "checksec" || a == "certs" || a == "yara" || a == "sbom" || a == "heatmap" || a == "pseudo-c" || a == "xrefs" || a == "attack-surface" || a == "tar-cpio" || a == "elf-rwx" || a == "sqlite-pure" || a == "batch-audit" || a == "patch-diff" || a == "web-md" || a == "web-html" || a == "web-shot" || a == "arm64-pseudo-c" || a == "demangle" || a == "full-audit" || a == "pdf-inspect" || a == "graph-svg" || a == "regex-scan" || a == "jwt-inspect" || a == "dwarf-lines" || a == "pe-imports" || a == "ar-list" || a == "proto-decode" || a == "git-forensics" || a == "report-html" || a == "cbor-decode" || a == "msgpack-decode" || a == "xor-scan" || a == "b64-harvest" || a == "config-audit" || a == "hash-file" || a == "imphash" || a == "isa-audit" || a == "tls-scan" || a == "apk-perms" || a == "apple-entitlements" || a == "swift-symbols" || a == "api-discover" || a == "web-links" || a == "web-meta" || a == "strings-stats" || a == "sarif-audit" || a == "ui-audit" || a == "design-tokens" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
             command = a.clone()
         } else if a == "--agent" {
             if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
@@ -213,6 +213,19 @@ pub fn main() -> u8 {
                 let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
                 let res = blood_craft_anything.builder.scaffold_and_build_blood(blood_craft_anything.builder.BuildBloodRequest {
                     target_path: cfg.arg1.clone(),
+                    out_dir: cfg.arg2.clone(),
+                    project_name: "",
+                    agent_cli: cfg.agent_cli.clone(),
+                    run_build: true,
+                }, eng.investigation)
+                let enc = std.json.encode(res)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if res.ok { 0u8 } else { 1u8 }
+            }
+            "craft" => {
+                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
+                let res = blood_craft_anything.craft_synth.craft_anything_in_blood(blood_craft_anything.craft_synth.CraftAnythingRequest {
+                    target: cfg.arg1.clone(),
                     out_dir: cfg.arg2.clone(),
                     project_name: "",
                     agent_cli: cfg.agent_cli.clone(),
@@ -433,6 +446,198 @@ pub fn main() -> u8 {
                 let enc = std.json.encode(rep)
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 if rep.ok { 0u8 } else { 1u8 }
+            }
+            "arm64-pseudo-c" => {
+                let off = std.num.parse_u64(cfg.arg2) ?? 0
+                let rep = blood_craft_anything.arm64_lifter.lift_arm64_file(cfg.arg1, off, 64) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "demangle" => {
+                let rep = blood_craft_anything.demangle.demangle_symbol(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "full-audit" => {
+                let rep = blood_craft_anything.full_audit.run_full_audit(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "pdf-inspect" => {
+                let rep = blood_craft_anything.blood_std_power.inspect_pdf_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "graph-svg" => {
+                let rep = blood_craft_anything.blood_std_power.render_binary_graph_svg(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("${rep.svg}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "regex-scan" => {
+                let rep = blood_craft_anything.blood_std_power.regex_scan_file(cfg.arg1, cfg.arg2, 60) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "jwt-inspect" => {
+                let rep = blood_craft_anything.blood_std_power.inspect_jwt_token(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "dwarf-lines" => {
+                let rep = blood_craft_anything.binfmt_forensics.inspect_dwarf_sources_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "pe-imports" => {
+                let rep = blood_craft_anything.binfmt_forensics.inspect_pe_imports_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_pe { 0u8 } else { 1u8 }
+            }
+            "ar-list" => {
+                let rep = blood_craft_anything.binfmt_forensics.inspect_ar_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_ar { 0u8 } else { 1u8 }
+            }
+            "proto-decode" => {
+                let rep = blood_craft_anything.wire_protocols.decode_protobuf_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "git-forensics" => {
+                let rep = blood_craft_anything.wire_protocols.inspect_dotgit_dir(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.has_dotgit { 0u8 } else { 1u8 }
+            }
+            "report-html" => {
+                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
+                let html = blood_craft_anything.report_html.render_report_html(eng.investigation)
+                std.sys.Stdio.write_out("${html}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "cbor-decode" => {
+                let rep = blood_craft_anything.wire_codecs_pro.inspect_cbor_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "msgpack-decode" => {
+                let rep = blood_craft_anything.wire_codecs_pro.inspect_msgpack_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "xor-scan" => {
+                let rep = blood_craft_anything.wire_codecs_pro.xor_bruteforce_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "b64-harvest" => {
+                let rep = blood_craft_anything.wire_codecs_pro.harvest_base64_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "config-audit" => {
+                let rep = blood_craft_anything.wire_codecs_pro.audit_config_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "hash-file" => {
+                let rep = blood_craft_anything.crypto_forensics.hash_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "imphash" => {
+                let rep = blood_craft_anything.crypto_forensics.compute_imphash_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "isa-audit" => {
+                let rep = blood_craft_anything.crypto_forensics.audit_x86_isa_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_elf64 { 0u8 } else { 1u8 }
+            }
+            "tls-scan" => {
+                let rep = blood_craft_anything.crypto_forensics.scan_tls_pinning_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "apk-perms" => {
+                let rep = blood_craft_anything.mobile_apple_pro.inspect_android_permissions_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "apple-entitlements" => {
+                let rep = blood_craft_anything.mobile_apple_pro.inspect_apple_entitlements_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "swift-symbols" => {
+                let rep = blood_craft_anything.mobile_apple_pro.scan_swift_symbols_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "api-discover" => {
+                let rep = blood_craft_anything.web_api_pro.discover_api_surface_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "web-links" => {
+                let rep = blood_craft_anything.web_api_pro.web_blood_links(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "web-meta" => {
+                let rep = blood_craft_anything.web_api_pro.web_blood_metadata(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "strings-stats" => {
+                let rep = blood_craft_anything.sarif_audit.strings_stats_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "sarif-audit" => {
+                let sarif = blood_craft_anything.sarif_audit.generate_target_sarif(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("${sarif}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "ui-audit" => {
+                let rep = blood_craft_anything.ui_craft_critic.audit_ui_target(cfg.arg1)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "design-tokens" => {
+                let arch = if cfg.arg1.trim().is_empty() { "editorial-obsidian" } else { cfg.arg1.trim() }
+                let pack = blood_craft_anything.ui_craft_critic.synthesize_design_tokens(arch, [])
+                let enc = std.json.encode(pack)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
             }
             "pipeline" => {
                 let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }

@@ -1,0 +1,92 @@
+namespace blood_craft_anything.full_audit
+
+@derive(std.Json, Eq, Show)
+pub struct FullAuditReport {
+    pub path: str
+    pub format: str
+    pub arch: str
+    pub size_bytes: u64
+    pub entropy_milli: u64
+    pub entropy_sparkline: str
+    pub checksec_grade: str
+    pub checksec_score: u64
+    pub elf_rwx_segments: u64
+    pub insecure_rpath: bool
+    pub yara_match_count: u64
+    pub attack_risk_score: u64
+    pub attack_risk_level: str
+    pub reaproof_grade: str
+    pub reaproof_score: u64
+    pub sbom_component_count: u64
+    pub overall_score: u64
+    pub overall_grade: str
+    pub summary_lines: Vec<str> = []
+}
+
+/// Runs a complete single-pass pure-Blood security & architecture audit:
+/// format triage + entropy heatmap + ELF64 checksec + RWX/RPATH + YARA-lite + CWE attack surface + reaproof + CycloneDX SBOM.
+pub fn run_full_audit(path: str) -> FullAuditReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let v = raw.view_of()
+    let insp = blood_craft_anything.formats.inspect_bytes(v)
+    let hm = blood_craft_anything.entropy_map.heatmap_bytes(path, v, 32)
+    let cs = blood_craft_anything.security_checksec.checksec_elf64_bytes(path, v)
+    let rwx = blood_craft_anything.deep_formats.audit_elf_rwx_rpath_bytes(path, v)
+    let yr = blood_craft_anything.yara_rules.scan_rules_bytes(path, v, "")
+    let ar = blood_craft_anything.xref_surface.map_attack_surface_bytes(path, v)
+    let rp = blood_craft_anything.oracle_harden.reaproof_audit_bytes(path, v)
+    let sb = blood_craft_anything.sbom_supply.generate_sbom_file(path)?
+
+    let score: u64 = 100
+    if cs.is_elf64 && cs.score < 100 {
+        let pen = (100 - cs.score) / 2
+        score = if score > pen { score - pen } else { 0 }
+    }
+    if rwx.rwx_segment_count > 0 { score = if score > 20 { score - 20 } else { 0 } }
+    if rwx.insecure_rpath { score = if score > 15 { score - 15 } else { 0 } }
+    if rp.score < 100 {
+        let pen = (100 - rp.score) / 2
+        score = if score > pen { score - pen } else { 0 }
+    }
+    let grade = if score >= 90 { "A" } else if score >= 75 { "B" } else if score >= 55 { "C" } else if score >= 35 { "D" } else { "F" }
+
+    let cs_g = if cs.is_elf64 { cs.grade.clone() } else { "N/A" }
+    let notes: Vec<str> = [
+        "Format: ${insp.format_name} (${insp.arch}, ${raw.len()} bytes, entropy ${insp.entropy_milli}m)",
+        "Entropy heatmap: [${hm.sparkline}] (high-entropy windows: ${hm.high_entropy_windows}/${hm.window_count})",
+        "Checksec: ${cs_g} (${cs.score}/100) | RWX segments: ${rwx.rwx_segment_count} | Insecure RPATH: ${rwx.insecure_rpath}",
+        "YARA-lite: ${yr.match_count}/${yr.rules_evaluated} rules matched | Attack surface: ${ar.risk_level} (${ar.risk_score}/100, ${ar.sink_count} CWE sinks)",
+        "Reaproof: ${rp.grade} (${rp.score}/100) | CycloneDX SBOM components: ${sb.component_count}",
+    ]
+
+    FullAuditReport {
+        path: path.clone(),
+        format: insp.format_name,
+        arch: insp.arch,
+        size_bytes: raw.len(),
+        entropy_milli: insp.entropy_milli,
+        entropy_sparkline: hm.sparkline,
+        checksec_grade: if cs.is_elf64 { cs.grade } else { "-" },
+        checksec_score: cs.score,
+        elf_rwx_segments: rwx.rwx_segment_count,
+        insecure_rpath: rwx.insecure_rpath,
+        yara_match_count: yr.match_count,
+        attack_risk_score: ar.risk_score,
+        attack_risk_level: ar.risk_level,
+        reaproof_grade: rp.grade,
+        reaproof_score: rp.score,
+        sbom_component_count: sb.component_count,
+        overall_score: score,
+        overall_grade: grade,
+        summary_lines: notes,
+    }
+}
+
+test "full_audit runs unified single-pass security and architecture audit" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/clean.txt", "hello world clean config\n")?
+        let rep = run_full_audit("/clean.txt")?
+        assert rep.overall_grade == "A"
+        assert rep.summary_lines.len() == 5
+    }
+}

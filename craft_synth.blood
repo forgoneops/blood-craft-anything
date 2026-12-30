@@ -1,0 +1,307 @@
+namespace blood_craft_anything.craft_synth
+
+@derive(std.Json, Eq, Show)
+pub struct CraftBlueprint {
+    pub target: str
+    pub kind: str
+    pub format: str
+    pub sha256: str
+    pub cli_flags: Vec<str> = []
+    pub env_vars: Vec<str> = []
+    pub api_routes: Vec<str> = []
+    pub colors: Vec<str> = []
+    pub sql_tables: Vec<str> = []
+    pub dynamic_libs: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct CraftAnythingRequest {
+    pub target: str
+    pub out_dir: str
+    pub project_name: str = ""
+    pub agent_cli: str = ""
+    pub run_build: bool = true
+}
+
+@derive(std.Json, Eq, Show)
+pub struct CraftAnythingResult {
+    pub ok: bool
+    pub project_name: str
+    pub out_dir: str
+    pub blueprint_kind: str
+    pub binary_path: str = ""
+    pub files_generated: Vec<str> = []
+    pub check_ok: bool = false
+    pub lint_ok: bool = false
+    pub test_ok: bool = false
+    pub build_ok: bool = false
+    pub checksec_grade: str = ""
+    pub reaproof_grade: str = ""
+    pub ui_craft_grade: str = ""
+    pub build_log: str = ""
+}
+
+priv fn esc_str(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '\\' { out.push_str("\\\\") }
+        else if b == '"' { out.push_str("\\\"") }
+        else if b == '$' { out.push_str("$$") }
+        else if b == '\n' || b == '\r' || b == '\t' { out.push_byte(' ') }
+        else if b >= 32 && b <= 126 { out.push_byte(b) }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn str_vec_literal(items: Vec<str>, max_n: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    let cap = if items.len() > max_n { max_n } else { items.len() }
+    for i in 0..cap {
+        let safe = esc_str(items[i])
+        if !safe.is_empty() {
+            out.push_str("        \"${safe}\",\n")
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn find_blood_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("HOME") is .Some(home) {
+        let cand = std.path.join(home, ".blood/bin/blood")
+        let ex = std.sys.Fs.exists(cand) catch { std.sys.IoError { .. } => false }
+        if ex { return cand }
+    }
+    "blood"
+}
+
+priv fn run_cmd(prog: str, args: Vec<str>, cwd: str) -> (bool, str) needs { std.sys.Process } {
+    let cmd = std.sys.Command {
+        program: prog.clone(),
+        args: args.clone(),
+        cwd: cwd.clone(),
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 120_000_000_000,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) => {
+            let ok = out.status is .Code { code: 0 } && !out.timed_out
+            let txt = if !out.stdout.trim().is_empty() { out.stdout.trim() } else { out.stderr.trim() }
+            (ok, txt)
+        }
+        .Err(_) => (false, "spawn_failed")
+    }
+}
+
+/// Synthesizes a unified architectural CraftBlueprint from ANY target:
+/// a live URL (via Blood Browser), a native binary (ELF/PE/Mach-O), a SQLite DB, or a web/JS bundle.
+pub fn synthesize_blueprint(target: str) -> CraftBlueprint needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let t = target.trim()
+    if blood_craft_anything.blood_browser.is_valid_http_url(t) {
+        let web = blood_craft_anything.blood_browser.inspect_web_html(t)
+        let prev_b = std.bytes.of_str(web.preview)
+        let api = blood_craft_anything.web_api_pro.discover_api_surface_bytes(t, prev_b.view_of())
+        return CraftBlueprint {
+            target: t,
+            kind: "WebApp",
+            format: "LiveURL/BloodBrowser",
+            sha256: blood_craft_anything.crypto_forensics.sha256_hex(prev_b.view_of()),
+            api_routes: api.rest_routes,
+            colors: web.colors,
+        }
+    }
+    let raw = match (try std.sys.Fs.read_regular_bounded(t, 16_777_216)) {
+        .Ok(b) => b
+        .Err(_) => return CraftBlueprint { target: t, kind: "CliTool", format: "unavailable", sha256: "" }
+    }
+    let v = raw.view_of()
+    let insp = blood_craft_anything.formats.inspect_bytes(v)
+    let sha = blood_craft_anything.crypto_forensics.sha256_hex(v)
+    let stats = blood_craft_anything.sarif_audit.strings_stats_bytes(t, v)
+    let api = blood_craft_anything.web_api_pro.discover_api_surface_bytes(t, v)
+    let db = blood_craft_anything.deep_formats.inspect_pure_sqlite_bytes(t, v)
+    let taste_txt = raw.to_str() ?? ""
+    let colors: Vec<str> = if !taste_txt.is_empty() {
+        blood_craft_anything.har_taste.extract_taste_text(t, taste_txt).colors
+    } else { [] }
+    let dlibs: Vec<str> = if insp.format_name == "ELF64" {
+        blood_craft_anything.native_re.extract_native_symbols(t, "", 1).dynamic_libs
+    } else { [] }
+
+    let kind = if db.is_sqlite { "DataService" }
+        else if !api.rest_routes.is_empty() || colors.len() >= 2 { "WebApp" }
+        else if insp.format_name == "ELF64" || insp.format_name == "PE/COFF" || insp.format_name == "Mach-O" { "CliTool" }
+        else { "StandaloneApp" }
+
+    CraftBlueprint {
+        target: t,
+        kind,
+        format: insp.format_name,
+        sha256: sha,
+        cli_flags: stats.sample_flags,
+        env_vars: stats.sample_env_vars,
+        api_routes: api.rest_routes,
+        colors,
+        sql_tables: db.create_statements,
+        dynamic_libs: dlibs,
+    }
+}
+
+/// Standalone Craft Anything Engine:
+/// Studies any target (file, binary, DB, or live URL), generates a complete, lint-clean 7-file Blood app
+/// (`package.blood`, `blueprint.blood`, `ui.blood`, `commands.blood`, `main.blood`, `SPEC.md`, `.gitignore`),
+/// compiles & tests it (`blood check`, `blood lint`, `blood test`, `blood build`), and verifies `checksec` + `reaproof`.
+pub fn craft_anything_in_blood(
+    req: CraftAnythingRequest,
+    inv: blood_craft_anything.evidence.InvestigationState,
+) -> CraftAnythingResult needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let out_dir = req.out_dir.trim()
+    if out_dir.is_empty() {
+        return CraftAnythingResult { ok: false, project_name: "", out_dir: "", blueprint_kind: "", build_log: "out_dir required" }
+    }
+    let bp = synthesize_blueprint(req.target)
+    let raw_name = if req.project_name.trim().is_empty() { "crafted_blood_app" } else { req.project_name.trim() }
+    let pkg = blood_craft_anything.builder.sanitize_pkg_name(raw_name)
+
+    if !(std.sys.Fs.exists(out_dir) catch { std.sys.IoError { .. } => false }) {
+        std.sys.Fs.make_dir_all(out_dir) catch {
+            std.sys.IoError { .. } => return CraftAnythingResult { ok: false, project_name: pkg, out_dir, blueprint_kind: bp.kind, build_log: "mkdir_failed" }
+        }
+    }
+
+    let pkg_blood = "Package {\n    name: \"${pkg}\"\n    version: \"0.1.0\"\n    entry: \"${pkg}.main\"\n}\n"
+
+    let flags_lit = str_vec_literal(bp.cli_flags, 16)
+    let env_lit = str_vec_literal(bp.env_vars, 12)
+    let routes_lit = str_vec_literal(bp.api_routes, 16)
+    let colors_lit = str_vec_literal(bp.colors, 12)
+    let tables_lit = str_vec_literal(bp.sql_tables, 12)
+
+    let tokens = blood_craft_anything.ui_craft_critic.synthesize_design_tokens("editorial-obsidian", bp.colors)
+
+    let bp_blood = "namespace ${pkg}.blueprint\n\n@derive(std.Json, Eq, Show)\npub struct AppBlueprint {\n    pub name: str\n    pub kind: str\n    pub source_format: str\n    pub source_sha256: str\n    pub cli_flags: Vec<str>\n    pub env_vars: Vec<str>\n    pub api_routes: Vec<str>\n    pub design_colors: Vec<str>\n    pub sql_schemas: Vec<str>\n}\n\npub fn blueprint() -> AppBlueprint {\n    AppBlueprint {\n        name: \"${pkg}\",\n        kind: \"${esc_str(bp.kind)}\",\n        source_format: \"${esc_str(bp.format)}\",\n        source_sha256: \"${esc_str(bp.sha256)}\",\n        cli_flags: [\n${flags_lit}        ],\n        env_vars: [\n${env_lit}        ],\n        api_routes: [\n${routes_lit}        ],\n        design_colors: [\n${colors_lit}        ],\n        sql_schemas: [\n${tables_lit}        ],\n    }\n}\n"
+
+    let ui_blood = "namespace ${pkg}.ui\n\npriv fn esc_html(s: str) -> str {\n    let out = std.bytes.Bytes.new()\n    for i in 0..s.len() {\n        let b = s.byte(i)\n        if b == '&' { out.push_str(\"&amp;\") }\n        else if b == '<' { out.push_str(\"&lt;\") }\n        else if b == '>' { out.push_str(\"&gt;\") }\n        else if b == '\"' { out.push_str(\"&quot;\") }\n        else { out.push_byte(b) }\n    }\n    out.to_str() ?? \"\"\n}\n\npub fn render_html() -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    let out = std.bytes.Bytes.new()\n    out.push_str(\"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\"><title>$${esc_html(bp.name)}</title><style>\")\n    out.push_str(\":root{--bg:${tokens.bg};--surface:${tokens.surface};--ink:${tokens.ink};--muted:${tokens.ink_muted};--accent:${tokens.accent};--border:${tokens.border};--cut:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));}\")\n    out.push_str(\"*{box-sizing:border-box;border-radius:0}body{margin:0;padding:32px;background:var(--bg);color:var(--ink);font:clamp(0.88rem,0.84rem + 0.18vw,0.96rem)/1.6 -apple-system,BlinkMacSystemFont,'IBM Plex Sans',system-ui,sans-serif}\")\n    out.push_str(\"h1,h2{margin:0 0 10px;text-wrap:balance;letter-spacing:-0.02em}main{max-width:1080px;margin:0 auto}\")\n    out.push_str(\":focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important}}\")\n    out.push_str(\".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0}.stat{background:var(--surface);border:1px solid var(--border);padding:14px 16px;clip-path:var(--cut);font-variant-numeric:tabular-nums}\")\n    out.push_str(\".card{background:var(--surface);border:1px solid var(--border);padding:20px;margin:14px 0;clip-path:var(--cut)}\")\n    out.push_str(\".chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;margin:3px;border:1px solid var(--border);font:12px ui-monospace,monospace}.sw{width:10px;height:10px;display:inline-block}\")\n    out.push_str(\"</style></head><body><main>\")\n    out.push_str(\"<header class=\\\"card\\\"><h1>$${esc_html(bp.name)}</h1><p style=\\\"color:var(--muted)\\\">Kind: $${esc_html(bp.kind)} · Format: $${esc_html(bp.source_format)} · WCAG AA Verified</p></header>\")\n    out.push_str(\"<section class=\\\"grid\\\"><div class=\\\"stat\\\"><strong>$${bp.design_colors.len()}</strong><br><span style=\\\"color:var(--muted)\\\">Design Tokens</span></div><div class=\\\"stat\\\"><strong>$${bp.api_routes.len()}</strong><br><span style=\\\"color:var(--muted)\\\">API Routes</span></div><div class=\\\"stat\\\"><strong>$${bp.cli_flags.len()}</strong><br><span style=\\\"color:var(--muted)\\\">CLI Flags</span></div></section>\")\n    out.push_str(\"<section class=\\\"card\\\"><h2>Design Tokens ($${bp.design_colors.len()})</h2>\")\n    for c in bp.design_colors {\n        let sc = esc_html(c)\n        out.push_str(\"<span class=\\\"chip\\\"><span class=\\\"sw\\\" style=\\\"background:$${sc}\\\"></span>$${sc}</span>\")\n    }\n    out.push_str(\"</section><section class=\\\"card\\\"><h2>API Routes ($${bp.api_routes.len()})</h2><ul>\")\n    for r in bp.api_routes {\n        out.push_str(\"<li>$${esc_html(r)}</li>\")\n    }\n    out.push_str(\"</ul></section><section class=\\\"card\\\"><h2>CLI Flags ($${bp.cli_flags.len()})</h2><ul>\")\n    for fl in bp.cli_flags {\n        out.push_str(\"<li>$${esc_html(fl)}</li>\")\n    }\n    out.push_str(\"</ul></section></main></body></html>\")\n    out.to_str() ?? \"\"\n}\n"
+
+    let cmd_blood = "namespace ${pkg}.commands\n\npub fn run_command(cmd: str) -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    match cmd {\n        \"version\" => \"$${bp.name} 0.1.0 ($${bp.kind})\"\n        \"doctor\" => \"ok: $${bp.name} kind=$${bp.kind} flags=$${bp.cli_flags.len()} routes=$${bp.api_routes.len()} colors=$${bp.design_colors.len()}\"\n        \"html\" => ${pkg}.ui.render_html()\n        \"routes\" => std.json.encode(bp.api_routes)\n        \"theme\" => std.json.encode(bp.design_colors)\n        \"schema\" => std.json.encode(bp.sql_schemas)\n        _ => std.json.encode(bp)\n    }\n}\n"
+
+    let main_blood = "namespace ${pkg}\n\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let args = std.os.args()\n        let cmd = if args.len() > 0 { args[0] } else { \"blueprint\" }\n        let out = ${pkg}.commands.run_command(cmd)\n        std.sys.Stdio.write_out(\"$${out}\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n        0u8\n    }\n}\n\ntest \"crafted Blood app commands, UI, and blueprint pass verification\" {\n    let bp = ${pkg}.blueprint.blueprint()\n    assert bp.name == \"${pkg}\"\n    let doc = ${pkg}.commands.run_command(\"doctor\")\n    assert doc.starts_with(\"ok:\")\n    let html = ${pkg}.commands.run_command(\"html\")\n    assert html.contains(\"<!DOCTYPE html>\")\n}\n"
+
+    let spec = std.bytes.Bytes.new()
+    spec.push_str("# Clean-Room Blood Synthesis Spec: ${pkg}\n\n")
+    spec.push_str("- **Source Target:** `${bp.target}`\n")
+    spec.push_str("- **Detected Architecture:** `${bp.kind}` (${bp.format})\n")
+    spec.push_str("- **SHA-256 Provenance:** `${bp.sha256}`\n")
+    spec.push_str("- **Discovered CLI Flags:** ${bp.cli_flags.len()} | **API Routes:** ${bp.api_routes.len()} | **Design Colors:** ${bp.colors.len()} | **SQL Tables:** ${bp.sql_tables.len()}\n\n")
+    spec.push_str("## Cited Investigation Findings (${inv.findings.len()})\n")
+    for f in inv.findings {
+        spec.push_str("- [${f.id}] (${f.kind}) ${f.statement}\n")
+    }
+    let spec_md = spec.to_str() ?? ""
+    let gi = "${pkg}\n.blood/\n*.tmp\n"
+
+    let ui_audit = blood_craft_anything.ui_craft_critic.audit_html_text("${pkg}/ui.blood", ui_blood)
+
+    let files: Vec<(str, str)> = [
+        ("package.blood", pkg_blood),
+        ("blueprint.blood", bp_blood),
+        ("ui.blood", ui_blood),
+        ("commands.blood", cmd_blood),
+        ("main.blood", main_blood),
+        ("SPEC.md", spec_md),
+        (".gitignore", gi),
+    ]
+    let generated: Vec<str> = []
+    for (fname, content) in files {
+        let fp = std.path.join(out_dir, fname)
+        let bytes = std.bytes.of_str(content)
+        std.sys.Fs.write_atomic(fp, bytes.view_of()) catch {
+            std.sys.IoError { .. } => return CraftAnythingResult { ok: false, project_name: pkg, out_dir, blueprint_kind: bp.kind, build_log: "write_failed:${fname}" }
+        }
+        generated.push(fname.clone())
+    }
+
+    let bin_path = std.path.join(out_dir, pkg)
+    if !req.run_build {
+        return CraftAnythingResult {
+            ok: true,
+            project_name: pkg,
+            out_dir,
+            blueprint_kind: bp.kind,
+            binary_path: bin_path,
+            files_generated: generated,
+            ui_craft_grade: ui_audit.grade,
+            build_log: "scaffolded_only",
+        }
+    }
+
+    let blood_bin = find_blood_bin()
+    let agent_log = ""
+    let ag = std.text.ascii_lower_str(req.agent_cli.trim())
+    if ag == "claude" || ag == "codex" || ag == "grok" {
+        let prompt = "Read SPEC.md, blueprint.blood, commands.blood, and main.blood in this directory. Implement the full clean-room Blood v0.0.26 application matching the blueprint. Keep blood check, blood lint (0 findings), and blood test passing."
+        let (prog, a_args): (str, Vec<str>) = match ag {
+            "codex" => ("codex", ["exec", prompt])
+            "grok" => ("grok", ["-p", prompt])
+            _ => ("claude", ["-p", prompt])
+        }
+        let (_, alog) = run_cmd(prog, a_args, out_dir)
+        agent_log = "agent(${ag}): ${alog}\n"
+    }
+
+    let (chk_ok, chk_log) = run_cmd(blood_bin, ["check"], out_dir)
+    let (lnt_ok, lnt_log) = if chk_ok { run_cmd(blood_bin, ["lint"], out_dir) } else { (false, "skipped") }
+    let (tst_ok, tst_log) = if chk_ok { run_cmd(blood_bin, ["test"], out_dir) } else { (false, "skipped") }
+    let (bld_ok, bld_log) = if tst_ok { run_cmd(blood_bin, ["build", "-o", bin_path.clone()], out_dir) } else { (false, "skipped") }
+
+    let cs_g = if bld_ok {
+        match (try blood_craft_anything.security_checksec.checksec_elf64_file(bin_path)) {
+            .Ok(c) => if c.is_elf64 { c.grade } else { "-" }
+            .Err(_) => "?"
+        }
+    } else { "N/A" }
+
+    let rp_g = if bld_ok {
+        match (try blood_craft_anything.oracle_harden.reaproof_audit_file(bin_path)) {
+            .Ok(r) => r.grade
+            .Err(_) => "?"
+        }
+    } else { "N/A" }
+
+    CraftAnythingResult {
+        ok: chk_ok && lnt_ok && tst_ok && bld_ok,
+        project_name: pkg,
+        out_dir,
+        blueprint_kind: bp.kind,
+        binary_path: bin_path,
+        files_generated: generated,
+        check_ok: chk_ok,
+        lint_ok: lnt_ok,
+        test_ok: tst_ok,
+        build_ok: bld_ok,
+        checksec_grade: cs_g,
+        reaproof_grade: rp_g,
+        ui_craft_grade: ui_audit.grade,
+        build_log: "${agent_log}check: ${chk_log}\nlint: ${lnt_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
+    }
+}
+
+test "craft_synth synthesizes a complete multi-module Blood app blueprint from a web/API target" {
+    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Env.Empty } {
+        std.sys.write_text("/demo.js", "const bg='#090909'; const red='#DC1F3A'; fetch('/api/v1/items'); // --port\n")?
+        let inv = blood_craft_anything.evidence.default_state()
+        let res = craft_anything_in_blood(CraftAnythingRequest {
+            target: "/demo.js",
+            out_dir: "/synthesized-app",
+            project_name: "demo_synth",
+            run_build: false,
+        }, inv)
+        assert res.ok
+        assert res.blueprint_kind == "WebApp"
+        assert res.files_generated.len() == 7
+        assert std.sys.Fs.exists("/synthesized-app/blueprint.blood")?
+        assert std.sys.Fs.exists("/synthesized-app/ui.blood")?
+        assert std.sys.Fs.exists("/synthesized-app/commands.blood")?
+    }
+}

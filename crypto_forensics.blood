@@ -1,0 +1,222 @@
+namespace blood_craft_anything.crypto_forensics
+
+@derive(std.Json, Eq, Show)
+pub struct MultiHashReport {
+    pub path: str
+    pub size_bytes: u64
+    pub sha256: str
+    pub crc32_hex: str
+    pub fnv1a_64: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ImphashReport {
+    pub path: str
+    pub format: str
+    pub import_count: u64
+    pub imphash_sha256: str
+    pub sample_imports: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct IsaAuditReport {
+    pub path: str
+    pub is_elf64: bool
+    pub baseline_x86_64: bool = true
+    pub uses_vex_avx: bool = false
+    pub uses_bmi_or_fma: bool = false
+    pub extension_hits: u64 = 0
+    pub undecodable_bytes: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct TlsAuditReport {
+    pub path: str
+    pub pinning_indicators: Vec<str> = []
+    pub insecure_bypass_risks: Vec<str> = []
+}
+
+priv fn rotr32(x: u32, n: u32) -> u32 {
+    (x >> n) | (x << (32 - n))
+}
+
+priv fn hex_u32(v: u32) -> str {
+    let digits = "0123456789abcdef"
+    let out = std.bytes.Bytes.new()
+    for i in 0u32..8u32 {
+        let shift = (7 - i) * 4
+        let nib = ((v >> shift) & 15).to_u64()
+        out.push_byte(digits.byte(nib))
+    }
+    out.to_str() ?? ""
+}
+
+/// Pure-Blood FIPS 180-4 SHA-256 implementation (zero OpenSSL / FFI / sha256sum).
+pub fn sha256_hex(data: [u8]) -> str {
+    let k: Vec<u32> = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ]
+    let h0: u32 = 0x6a09e667
+    let h1: u32 = 0xbb67ae85
+    let h2: u32 = 0x3c6ef372
+    let h3: u32 = 0xa54ff53a
+    let h4: u32 = 0x510e527f
+    let h5: u32 = 0x9b05688c
+    let h6: u32 = 0x1f83d9ab
+    let h7: u32 = 0x5be0cd19
+
+    let msg = std.bytes.Bytes.with_capacity(data.len() + 72)
+    msg.push_bytes(data)
+    msg.push_byte(0x80)
+    while (msg.len() % 64) != 56 { msg.push_byte(0) }
+    let bit_len = data.len() * 8
+    for s in 0u64..8u64 {
+        let shift = (7 - s) * 8
+        msg.push_byte(((bit_len >> shift) & 0xff).to_u8())
+    }
+
+    let m = msg.view_of()
+    let w: Vec<u32> = Vec.filled(64, 0)
+    let off: u64 = 0
+    while off + 64 <= m.len() {
+        for i in 0u64..16u64 {
+            let p = off + i * 4
+            w[i] = (m[p].to_u32() << 24) | (m[p + 1].to_u32() << 16) | (m[p + 2].to_u32() << 8) | m[p + 3].to_u32()
+        }
+        for i in 16u64..64u64 {
+            let s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3)
+            let s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10)
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1)
+        }
+        let a = h0; let b = h1; let c = h2; let d = h3
+        let e = h4; let f = h5; let g = h6; let h = h7
+        for i in 0u64..64u64 {
+            let s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
+            let ch = (e & f) ^ ((e ^ 0xffffffff) & g)
+            let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(k[i]).wrapping_add(w[i])
+            let s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
+            let maj = (a & b) ^ (a & c) ^ (b & c)
+            let t2 = s0.wrapping_add(maj)
+            h = g; g = f; f = e; e = d.wrapping_add(t1)
+            d = c; c = b; b = a; a = t1.wrapping_add(t2)
+        }
+        h0 = h0.wrapping_add(a); h1 = h1.wrapping_add(b); h2 = h2.wrapping_add(c); h3 = h3.wrapping_add(d)
+        h4 = h4.wrapping_add(e); h5 = h5.wrapping_add(f); h6 = h6.wrapping_add(g); h7 = h7.wrapping_add(h)
+        off += 64
+    }
+    "${hex_u32(h0)}${hex_u32(h1)}${hex_u32(h2)}${hex_u32(h3)}${hex_u32(h4)}${hex_u32(h5)}${hex_u32(h6)}${hex_u32(h7)}"
+}
+
+pub fn crc32_u32(data: [u8]) -> u32 {
+    let crc: u32 = 0xffffffff
+    for i in 0..data.len() {
+        crc = crc ^ data[i].to_u32()
+        for _ in 0..8 {
+            if (crc & 1) != 0 { crc = (crc >> 1) ^ 0xedb88320 }
+            else { crc = crc >> 1 }
+        }
+    }
+    crc ^ 0xffffffff
+}
+
+pub fn hash_file(path: str) -> MultiHashReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let v = raw.view_of()
+    MultiHashReport {
+        path: path.clone(),
+        size_bytes: v.len(),
+        sha256: sha256_hex(v),
+        crc32_hex: hex_u32(crc32_u32(v)),
+        fnv1a_64: blood_craft_anything.formats.fingerprint_bytes(v),
+    }
+}
+
+/// Computes a deterministic Import Fingerprint Hash (Imphash) across ELF64 dynamic libs/symbols or Windows PE IAT.
+pub fn compute_imphash_file(path: str) -> ImphashReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let insp = blood_craft_anything.formats.inspect_bytes(raw.view_of())
+    let tokens: Vec<str> = []
+    if insp.format_name == "ELF64" {
+        let s = blood_craft_anything.native_re.extract_native_symbols(path, "", 120)
+        for lib in s.dynamic_libs { tokens.push(std.text.ascii_lower_str(lib)) }
+        for sym in s.symbols { tokens.push(std.text.ascii_lower_str(sym)) }
+    } else if insp.format_name == "PE/COFF" {
+        let pe = blood_craft_anything.binfmt_forensics.inspect_pe_imports_file(path)?
+        for imp in pe.imports {
+            let dl = std.text.ascii_lower_str(imp.dll)
+            for fn_nm in imp.sample_functions {
+                tokens.push("${dl}.${std.text.ascii_lower_str(fn_nm)}")
+            }
+        }
+    }
+    let joined = std.text.join(tokens, ",")
+    let jb = std.bytes.of_str(joined)
+    let samples: Vec<str> = []
+    let cap = if tokens.len() > 20 { 20 } else { tokens.len() }
+    for i in 0..cap { samples.push(tokens[i].clone()) }
+    ImphashReport {
+        path: path.clone(),
+        format: insp.format_name,
+        import_count: tokens.len(),
+        imphash_sha256: sha256_hex(jb.view_of()),
+        sample_imports: samples,
+    }
+}
+
+/// First-party `binfmt.scan_x86_64` CPU ISA audit (AVX / AVX2 / VEX / BMI / FMA baseline compatibility).
+pub fn audit_x86_isa_file(path: str) -> IsaAuditReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let data = raw.view_of()
+    let elf = blood_craft_anything.native_re.parse_elf64_bytes(path, data)
+    if !elf.is_elf64 { return IsaAuditReport { path: path.clone(), is_elf64: false } }
+    for sec in elf.sections {
+        if sec.name == ".text" && sec.size > 0 && sec.offset + sec.size <= data.len() {
+            let lim = if sec.size > 524_288 { 524_288 } else { sec.size }
+            let scan = binfmt.scan_x86_64(data[sec.offset..(sec.offset + lim)])
+            return IsaAuditReport {
+                path: path.clone(),
+                is_elf64: true,
+                baseline_x86_64: binfmt.is_baseline_compatible(scan),
+                uses_vex_avx: binfmt.uses_vex(scan),
+                uses_bmi_or_fma: binfmt.uses_bmi_or_fma(scan),
+                extension_hits: scan.hits.len(),
+                undecodable_bytes: scan.undecodable,
+            }
+        }
+    }
+    IsaAuditReport { path: path.clone(), is_elf64: true }
+}
+
+/// Scans binaries & JS bundles for TLS certificate pinning and insecure TLS verification bypasses.
+pub fn scan_tls_pinning_file(path: str) -> TlsAuditReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let strs = blood_craft_anything.formats.extract_strings(raw.view_of(), 6, 600)
+    let pins: Vec<str> = []
+    let risks: Vec<str> = []
+    for s in strs {
+        let v = s.value
+        if (v.contains("CertificatePinner") || v.contains("SecTrustEvaluate") || v.contains("sha256/") || v.contains("pinnedPublicKey")) && pins.len() < 20 {
+            if !pins.contains(v) { pins.push(v.clone()) }
+        }
+        if (v.contains("rejectUnauthorized: false") || v.contains("NODE_TLS_REJECT_UNAUTHORIZED") || v.contains("InsecureSkipVerify") || v.contains("CURLOPT_SSL_VERIFYPEER")) && risks.len() < 20 {
+            if !risks.contains(v) { risks.push(v.clone()) }
+        }
+    }
+    TlsAuditReport { path: path.clone(), pinning_indicators: pins, insecure_bypass_risks: risks }
+}
+
+test "crypto_forensics computes exact NIST FIPS 180-4 SHA-256 and IEEE CRC32" {
+    let empty = std.bytes.of_str("")
+    assert sha256_hex(empty.view_of()) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    let abc = std.bytes.of_str("abc")
+    assert sha256_hex(abc.view_of()) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    let num = std.bytes.of_str("123456789")
+    assert hex_u32(crc32_u32(num.view_of())) == "cbf43926"
+}

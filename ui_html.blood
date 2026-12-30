@@ -1,6 +1,6 @@
 namespace blood_craft_anything.ui_html
 
-/// Embedded Blood Craft Anything Workbench UI (v2.2.0).
+/// Embedded Blood Craft Anything Workbench UI (v4.0.0).
 /// Apple HIG Clarity & Deference + blood-lang.org obsidian/crimson palette + 45-degree chamfered geometry.
 /// Zero innerHTML, full keyboard navigation (Cmd/Ctrl+K Command Palette, Ctrl+1..5 tabs), prefers-reduced-motion safe.
 pub fn index_html() -> str {
@@ -109,7 +109,7 @@ html, body {
 .stage { padding: 28px 36px 64px; max-width: 1320px; width: 100%; margin: 0 auto; }
 .topbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
 .eyebrow { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-hi); margin-bottom: 3px; }
-.topbar h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
+.topbar h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; text-wrap: balance; }
 
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
 .stat {
@@ -225,7 +225,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
   <aside class="sidebar" aria-label="Workbench navigation">
     <div class="brand">
       <div class="mark" aria-hidden="true">BC</div>
-      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v3.0</span></div>
+      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v4.0</span></div>
     </div>
     <button class="cmd-trigger" id="btnOpenPalette" type="button" aria-label="Open Command Palette">
       <span>Command Palette…</span><span class="kbd">⌘K</span>
@@ -249,6 +249,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
       </div>
       <div class="row">
         <button class="ghost" id="btnExportReport" type="button">EXPORT MD</button>
+        <button class="ghost" id="btnExportHtml" type="button">EXPORT HTML</button>
         <button class="ghost" id="btnExportSarif" type="button">EXPORT SARIF</button>
       </div>
     </div>
@@ -257,14 +258,14 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
       <div class="stat"><div class="stat-k">Targets</div><div class="stat-v" id="statTargets">0</div></div>
       <div class="stat"><div class="stat-k">Evidence</div><div class="stat-v" id="statEvidence">0</div></div>
       <div class="stat"><div class="stat-k">Cited Findings</div><div class="stat-v" id="statFindings">0</div></div>
-      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">71</div></div>
+      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">103</div></div>
     </div>
 
     <section class="pane active" id="pane-study">
       <div class="card">
         <div class="card-head">
           <h2>Format-Aware Target Inspection</h2>
-          <span class="muted mono">71 tools · 22 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
+          <span class="muted mono">103 tools · 26 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
         </div>
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary, .apk, .gguf, .pcap, .asar, or firmware" style="flex:1" aria-label="Target file path">
@@ -281,7 +282,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
         <div id="visualStrip" style="display:none;margin-top:12px;padding:12px 14px;background:var(--recessed);border:1px solid var(--rim);clip-path:var(--cut-sm)"></div>
         <div class="output-shell">
           <div class="output-bar">
-            <span id="triageStatus">READY · Press ⌘K to search any of the 71 tools</span>
+            <span id="triageStatus">READY · Press ⌘K to search any of the 103 tools</span>
             <button class="ghost" id="btnCopyOut" type="button" style="min-height:26px;padding:3px 9px;font-size:10px">COPY JSON</button>
           </div>
           <pre id="triageOut" class="mono output-body">No inspection run yet.</pre>
@@ -319,13 +320,13 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
 
     <section class="pane" id="pane-build">
       <div class="card">
-        <div class="card-head"><h2>Build Reconstruction in Blood v2</h2><span class="muted">Multi-module project · blood check/lint/test/build · reaproof</span></div>
+        <div class="card-head"><h2>Craft Anything in Blood</h2><span class="muted">Target file, binary, SQLite DB, or live URL -> 6-file Blood app · check/lint/test/build · checksec &amp; reaproof</span></div>
         <div class="row">
-          <input id="bldTarget" placeholder="/path/to/studied/target" style="flex:1" aria-label="Studied target">
+          <input id="bldTarget" placeholder="/path/to/target or https://example.com" style="flex:1" aria-label="Target file or URL">
           <input id="bldOut" placeholder="/path/to/output/blood-project" style="flex:1" aria-label="Output directory">
           <input id="bldName" placeholder="project_name" style="width:150px" aria-label="Project name">
-          <select id="bldAgent" aria-label="Optional coding agent"><option value="">Scaffold + Build</option><option value="grok">Agent: Grok</option><option value="claude">Agent: Claude</option><option value="codex">Agent: Codex</option></select>
-          <button class="primary" id="btnBuildBlood" type="button">BUILD IN BLOOD</button>
+          <select id="bldAgent" aria-label="Optional coding agent"><option value="">Standalone Blood Synth</option><option value="grok">Expand w/ Grok</option><option value="claude">Expand w/ Claude</option><option value="codex">Expand w/ Codex</option></select>
+          <button class="primary" id="btnBuildBlood" type="button">CRAFT IN BLOOD</button>
         </div>
         <pre id="bldOutLog" class="mono muted" style="margin-top:12px"></pre>
       </div>
@@ -359,7 +360,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
 }</pre>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Registered Toolsets (22)</h2></div>
+        <div class="card-head"><h2>Registered Toolsets (26)</h2></div>
         <div id="tsList"></div>
       </div>
     </section>
@@ -377,29 +378,29 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
 <script>
 const CATEGORIES = {
   native: [
-    ['ELF64', 'native_elf_sections'], ['PE32+', 'native_pe_sections'], ['MACH-O', 'native_macho_inspect'],
+    ['ELF64', 'native_elf_sections'], ['DWARF', 'native_dwarf_sources'], ['PE32+', 'native_pe_sections'], ['PE IAT', 'native_pe_imports'], ['MACH-O', 'native_macho_inspect'],
     ['X86_64', 'native_x86_prologues'], ['ARM64', 'native_arm64_prologues'], ['SYMBOLS', 'native_symbols'],
-    ['HEXDUMP', 'native_hex_dump'], ['GRAPH', 'binary_graph'], ['HEATMAP', 'entropy_heatmap']
+    ['HEXDUMP', 'native_hex_dump'], ['ISA AUDIT', 'x86_isa_audit'], ['GRAPH', 'binary_graph'], ['GRAPH SVG', 'binary_graph_svg'], ['HEATMAP', 'entropy_heatmap'], ['STR STATS', 'binary_strings_stats']
   ],
   decompile: [
-    ['PSEUDO-C', 'native_pseudo_c'], ['STRING XREFS', 'native_string_xrefs'],
-    ['BATCH AUDIT', 'workspace_batch_audit']
+    ['X86 PSEUDO-C', 'native_pseudo_c'], ['ARM64 PSEUDO-C', 'native_arm64_pseudo_c'],
+    ['STRING XREFS', 'native_string_xrefs'], ['BATCH AUDIT', 'workspace_batch_audit']
   ],
   managed: [
     ['RUNTIME', 'runtime_fingerprint'], ['AI MODEL', 'ai_model_inspect'], ['GAME ARC', 'game_archive_inspect'],
-    ['DEX', 'mobile_dex_inspect'], ['JAVA', 'jvm_class_inspect'], ['.NET CLR', 'dotnet_clr_inspect'],
+    ['DEX', 'mobile_dex_inspect'], ['APK PERMS', 'android_apk_permissions'], ['ENTITLEMENTS', 'apple_macho_entitlements'], ['SWIFT', 'swift_demangle_scan'], ['JAVA', 'jvm_class_inspect'], ['.NET CLR', 'dotnet_clr_inspect'],
     ['PYC', 'pyc_inspect'], ['WASM', 'wasm_deep_inspect'], ['BPLIST', 'bplist_inspect']
   ],
   archives: [
     ['ZIP/APK', 'archive_zip_list'], ['TAR/CPIO', 'archive_tar_cpio'], ['ASAR', 'archive_asar_show'],
     ['SQLITE PURE', 'sqlite_pure_schema'], ['JS/IPC', 'js_bundle_scan'], ['SOURCEMAP', 'sourcemap_inspect'],
     ['PCAP', 'network_pcap_inspect'], ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste'],
-    ['WEB MD', 'web_blood_markdown'], ['WEB HTML', 'web_blood_html']
+    ['WEB MD', 'web_blood_markdown'], ['WEB HTML', 'web_blood_html'], ['WEB LINKS', 'web_blood_links'], ['WEB META', 'web_blood_metadata'], ['UI AUDIT', 'ui_anti_slop_audit'], ['TOKENS', 'ui_design_tokens'], ['API DISC', 'api_surface_discover'], ['PDF', 'doc_pdf_inspect'], ['AR (.a)', 'archive_ar_list'], ['PROTOBUF', 'wire_protobuf_decode'], ['CBOR', 'wire_cbor_decode'], ['MSGPACK', 'wire_msgpack_decode']
   ],
   security: [
-    ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'], ['ELF RWX/RPATH', 'elf_rwx_rpath_audit'],
-    ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'], ['REAPROOF', 'reaproof_audit'],
-    ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract']
+    ['FULL AUDIT', 'core_full_audit'], ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'],
+    ['ELF RWX/RPATH', 'elf_rwx_rpath_audit'], ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'],
+    ['REAPROOF', 'reaproof_audit'], ['SHA256', 'hash_multi_digest'], ['IMPHASH', 'binary_imphash'], ['TLS SCAN', 'tls_pinning_scan'], ['XOR SCAN', 'deobf_xor_bruteforce'], ['B64 HARV', 'deobf_base64_harvest'], ['CFG AUDIT', 'config_audit_manifest'], ['SARIF ONE', 'core_sarif_export_file'], ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract'], ['GIT .git', 'git_dotgit_forensics']
   ]
 };
 let deepMode = false;
@@ -457,7 +458,7 @@ function renderVisualStrip(toolId, payloadStr) {
       bars.appendChild(b);
     }
     strip.append(title, bars);
-  } else if (toolId === 'native_pseudo_c' && data && data.pseudo_c) {
+  } else if ((toolId === 'native_pseudo_c' || toolId === 'native_arm64_pseudo_c') && data && data.pseudo_c) {
     strip.style.display = 'block';
     const pre = document.createElement('pre');
     pre.className = 'mono';
@@ -595,6 +596,7 @@ async function refresh() {
 
 document.getElementById('btnToggleDeep').onclick = async () => { await api('/api/settings/deep', { deep_mode: !deepMode }); notify(!deepMode ? 'Deep mode enabled' : 'Clean Room active'); refresh(); };
 document.getElementById('btnExportReport').onclick = () => window.open('/api/report', '_blank');
+document.getElementById('btnExportHtml').onclick = () => window.open('/api/report.html', '_blank');
 document.getElementById('btnExportSarif').onclick = () => window.open('/api/report.sarif', '_blank');
 document.getElementById('btnTriage').onclick = () => runStudyTool('core_target_open', 'Triage');
 document.getElementById('btnCopyOut').onclick = async () => {
@@ -611,8 +613,8 @@ document.getElementById('btnAddFind').onclick = async () => {
   refresh();
 };
 document.getElementById('btnBuildBlood').onclick = async () => {
-  const r = await callTool('craft_build_blood', {
-    target_path: document.getElementById('bldTarget').value.trim(),
+  const r = await callTool('craft_anything', {
+    target: document.getElementById('bldTarget').value.trim(),
     out_dir: document.getElementById('bldOut').value.trim(),
     project_name: document.getElementById('bldName').value.trim(),
     agent_cli: document.getElementById('bldAgent').value,
