@@ -1,0 +1,90 @@
+namespace blood_craft_anything.sbom_supply
+
+@derive(std.Json, Eq, Show)
+pub struct SbomComponent {
+    pub kind: str = "library"
+    pub name: str
+    pub source: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SbomReport {
+    pub path: str
+    pub format: str
+    pub component_count: u64
+    pub components: Vec<SbomComponent> = []
+    pub cyclonedx_json: str = ""
+}
+
+priv fn render_cyclonedx_15(target_path: str, comps: Vec<SbomComponent>) -> str {
+    let out = std.bytes.Bytes.new()
+    let tname = std.json.encode(target_path)
+    out.push_str("{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"version\":1,\"metadata\":{\"component\":{\"type\":\"application\",\"name\":${tname}}},\"components\":[")
+    for i in 0..comps.len() {
+        if i > 0 { out.push_str(",") }
+        let c = comps[i]
+        let nm = std.json.encode(c.name)
+        let src = std.json.encode(c.source)
+        out.push_str("{\"type\":\"library\",\"name\":${nm},\"properties\":[{\"name\":\"bca:source\",\"value\":${src}}]}")
+    }
+    out.push_str("]}")
+    out.to_str() ?? "{}"
+}
+
+/// Generates a CycloneDX 1.5 SBOM from a binary or package (ELF NEEDED libs, Mach-O dylibs, or package strings).
+pub fn generate_sbom_file(path: str) -> SbomReport needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let insp = blood_craft_anything.formats.inspect_bytes(raw.view_of())
+    let comps: Vec<SbomComponent> = []
+    let seen: Vec<str> = []
+
+    if insp.format_name == "ELF64" || insp.format_name == "ELF32" {
+        let syms = blood_craft_anything.native_re.extract_native_symbols(path, "", 1)
+        for lib in syms.dynamic_libs {
+            if !seen.contains(lib) {
+                seen.push(lib.clone())
+                comps.push(SbomComponent { name: lib.clone(), source: "elf_needed" })
+            }
+        }
+    } else if insp.format_name == "Mach-O" {
+        let mo = blood_craft_anything.pe_macho.parse_macho64_bytes(path, raw.view_of())
+        for dl in mo.dylibs {
+            if !seen.contains(dl) {
+                seen.push(dl.clone())
+                comps.push(SbomComponent { name: dl.clone(), source: "macho_dylib" })
+            }
+        }
+    }
+
+    // Also harvest shared-library / package hints from strings (.so, .dll, .dylib, pkg)
+    let strs = blood_craft_anything.formats.extract_strings(raw.view_of(), 5, 250)
+    for s in strs {
+        let v = s.value.trim()
+        if (v.ends_with(".so") || v.contains(".so.") || v.ends_with(".dll") || v.ends_with(".dylib")) && v.len() <= 64 && !v.contains(" ") {
+            if !seen.contains(v) && comps.len() < 80 {
+                seen.push(v.clone())
+                comps.push(SbomComponent { name: v, source: "binary_string_ref" })
+            }
+        }
+    }
+
+    let cdx = render_cyclonedx_15(path, comps)
+    SbomReport {
+        path: path.clone(),
+        format: insp.format_name,
+        component_count: comps.len(),
+        components: comps,
+        cyclonedx_json: cdx,
+    }
+}
+
+test "sbom_supply generates valid CycloneDX 1.5 JSON from binary library references" {
+    provide { std.sys.MemFs, std.sys.Process.Test } {
+        std.sys.write_text("/app.bin", "libssl.so.3\nlibcrypto.so.3\nkernel32.dll\n")?
+        let rep = generate_sbom_file("/app.bin")?
+        assert rep.component_count >= 3
+        assert rep.cyclonedx_json.contains("\"bomFormat\":\"CycloneDX\"")
+        assert rep.cyclonedx_json.contains("\"specVersion\":\"1.5\"")
+        assert rep.cyclonedx_json.contains("libssl.so.3")
+    }
+}

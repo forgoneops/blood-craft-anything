@@ -1,0 +1,102 @@
+namespace blood_craft_anything.entropy_map
+
+@derive(std.Json, Eq, Show)
+pub struct EntropyWindow {
+    pub index: u64
+    pub offset: u64
+    pub length: u64
+    pub entropy_milli: u64
+    pub classification: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct EntropyHeatmapReport {
+    pub path: str
+    pub total_bytes: u64
+    pub window_count: u64
+    pub max_entropy_milli: u64
+    pub high_entropy_windows: u64
+    pub sparkline: str
+    pub windows: Vec<EntropyWindow> = []
+}
+
+priv fn classify_entropy(em: u64) -> str {
+    if em >= 7200 { "packed_or_encrypted" }
+    else if em >= 5500 { "machine_code" }
+    else if em >= 3500 { "structured_text_or_data" }
+    else { "sparse_or_padding" }
+}
+
+priv fn spark_char(em: u64) -> str {
+    if em >= 7400 { "#" }
+    else if em >= 6500 { "=" }
+    else if em >= 5500 { "+" }
+    else if em >= 4000 { "-" }
+    else if em >= 2000 { "." }
+    else { "_" }
+}
+
+/// Pure-Blood sliding-window Shannon entropy heatmap (up to 64 windows) for detecting packed/encrypted payloads.
+pub fn heatmap_bytes(path: str, data: [u8], max_windows: u64) -> EntropyHeatmapReport {
+    let total = data.len()
+    if total == 0 {
+        return EntropyHeatmapReport {
+            path: path.clone(),
+            total_bytes: 0,
+            window_count: 0,
+            max_entropy_milli: 0,
+            high_entropy_windows: 0,
+            sparkline: "",
+        }
+    }
+    let want = if max_windows < 1 { 32 } else if max_windows > 64 { 64 } else { max_windows }
+    let wcount = if total < want { 1 } else { want }
+    let step = total / wcount
+    let wins: Vec<EntropyWindow> = []
+    let spark = std.bytes.Bytes.new()
+    let max_e: u64 = 0
+    let hi_cnt: u64 = 0
+
+    for i in 0..wcount {
+        let start = i * step
+        let end = if i + 1 == wcount { total } else { start + step }
+        let em = blood_craft_anything.formats.compute_entropy_milli(data[start..end])
+        if em > max_e { max_e = em }
+        if em >= 7200 { hi_cnt += 1 }
+        spark.push_str(spark_char(em))
+        wins.push(EntropyWindow {
+            index: i,
+            offset: start,
+            length: end - start,
+            entropy_milli: em,
+            classification: classify_entropy(em),
+        })
+    }
+
+    EntropyHeatmapReport {
+        path: path.clone(),
+        total_bytes: total,
+        window_count: wins.len(),
+        max_entropy_milli: max_e,
+        high_entropy_windows: hi_cnt,
+        sparkline: spark.to_str() ?? "",
+        windows: wins,
+    }
+}
+
+pub fn heatmap_file(path: str, max_windows: u64) -> EntropyHeatmapReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    heatmap_bytes(path, raw.view_of(), max_windows)
+}
+
+test "entropy_map distinguishes zero-padded region from high-entropy region" {
+    let buf = std.bytes.Bytes.new()
+    // 256 zero bytes (low entropy) + 256 all distinct byte values (8.000 bits = 8000m)
+    for _ in 0..256 { buf.push_byte(0) }
+    for i in 0..256 { buf.push_byte(i.to_u8()) }
+    let rep = heatmap_bytes("/mixed.bin", buf.view_of(), 2)
+    assert rep.window_count == 2
+    assert rep.windows[0].classification == "sparse_or_padding"
+    assert rep.windows[1].classification == "packed_or_encrypted"
+    assert rep.high_entropy_windows == 1
+}

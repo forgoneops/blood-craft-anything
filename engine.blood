@@ -92,6 +92,10 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "bplist_inspect", toolset: "formats", description: "Pure-Blood Apple Binary Plist (bplist00) header & trailer inspector (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "binary_checksec", toolset: "harden", description: "Pure-Blood ELF64 binary hardening audit (PIE, NX, Partial/Full RELRO, Stack Canary, FORTIFY) (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "cert_inspect", toolset: "harden", description: "Pure-Blood PEM/ASN.1 DER certificate, Authenticode, and Apple CodeSignature detector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "yara_rule_scan", toolset: "intel", description: "Pure-Blood YARA-lite rule engine (18 built-in packer/crypto/secret/anti-analysis rules + custom rule) (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "sbom_cyclonedx", toolset: "supply_chain", description: "Pure-Blood CycloneDX 1.5 JSON SBOM generator from ELF NEEDED, Mach-O dylibs, and binary refs (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "entropy_heatmap", toolset: "formats", description: "Pure-Blood sliding-window Shannon entropy heatmap & packed-region detector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "core_evidence_export", toolset: "core", description: "Export the complete durable investigation & evidence ledger JSON snapshot" },
     ]
 }
 
@@ -122,6 +126,7 @@ pub fn init_engine(
         let _ = ts.insert("managed")
         let _ = ts.insert("ai_models")
         let _ = ts.insert("game_engines")
+        let _ = ts.insert("supply_chain")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -152,6 +157,7 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("managed", "Pure-Blood Java .class, .NET CLR, and Python .pyc bytecode inspectors"),
         ("ai_models", "Pure-Blood GGUF and HuggingFace Safetensors AI model weight container inspector"),
         ("game_engines", "Pure-Blood Godot .pck, UnityFS AssetBundle, and Unreal .pak game archive inspector"),
+        ("supply_chain", "Pure-Blood CycloneDX 1.5 SBOM & binary dependency graph generator"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -182,7 +188,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -190,6 +196,12 @@ pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
 
 @derive(std.Json)
 priv struct PathArg { path: str = "" }
+
+@derive(std.Json)
+priv struct YaraArg { path: str = "", custom_rule: str = "" }
+
+@derive(std.Json)
+priv struct HeatmapArg { path: str = "", windows: u64 = 32 }
 
 @derive(std.Json)
 priv struct ToolsetArg { name: str = "" }
@@ -1014,6 +1026,59 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "yara_rule_scan" => {
+            let arg = std.json.decode<YaraArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, custom_rule}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.yara_rules.scan_rules_file(arg.path, arg.custom_rule) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed YARA scan on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "yara_rule_scan: ${rep.match_count}/${rep.rules_evaluated} rules matched in ${rep.scanned_bytes}B",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "sbom_cyclonedx" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.sbom_supply.generate_sbom_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed SBOM generation on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "sbom_cyclonedx: ${rep.component_count} components extracted (${rep.format})",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "entropy_heatmap" => {
+            let arg = std.json.decode<HeatmapArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, windows}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.entropy_map.heatmap_file(arg.path, arg.windows) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed entropy heatmap on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "entropy_heatmap: max=${rep.max_entropy_milli}m, high_windows=${rep.high_entropy_windows}/${rep.window_count} [${rep.sparkline}]",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "core_evidence_export" => ToolCallResult {
+            ok: true,
+            tool_id: tid.clone(),
+            payload_json: std.json.encode(state.investigation),
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

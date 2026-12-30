@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "2.0.0"
+pub const VERSION: str = "2.1.0"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -42,7 +42,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "x86-scan" || a == "arm64-scan" || a == "ghidra" || a == "pcap" || a == "carve" || a == "wasm" || a == "java-class" || a == "dotnet" || a == "sarif" || a == "ai-model" || a == "game-archive" || a == "pyc" || a == "runtime" || a == "sourcemap" || a == "bplist" || a == "checksec" || a == "certs" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "x86-scan" || a == "arm64-scan" || a == "ghidra" || a == "pcap" || a == "carve" || a == "wasm" || a == "java-class" || a == "dotnet" || a == "sarif" || a == "ai-model" || a == "game-archive" || a == "pyc" || a == "runtime" || a == "sourcemap" || a == "bplist" || a == "checksec" || a == "certs" || a == "yara" || a == "sbom" || a == "heatmap" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
             command = a.clone()
         } else if a == "--agent" {
             if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
@@ -346,6 +346,23 @@ pub fn main() -> u8 {
             }
             "certs" => {
                 let rep = blood_craft_anything.security_checksec.inspect_certs_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "yara" => {
+                let rep = blood_craft_anything.yara_rules.scan_rules_file(cfg.arg1, cfg.arg2) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "sbom" => {
+                let rep = blood_craft_anything.sbom_supply.generate_sbom_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("${rep.cyclonedx_json}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "heatmap" => {
+                let rep = blood_craft_anything.entropy_map.heatmap_file(cfg.arg1, 32) catch { std.sys.IoError { .. } => return 1u8 }
                 let enc = std.json.encode(rep)
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8

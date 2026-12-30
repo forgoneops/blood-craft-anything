@@ -71,7 +71,7 @@ button.ghost:hover { border-color: var(--accent-hi); color: var(--blush); }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bs-ink" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <div class="shell">
   <aside class="sidebar">
-    <div class="brand"><div class="mark">BC</div><div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v2.0</span></div></div>
+    <div class="brand"><div class="mark">BC</div><div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v2.1</span></div></div>
     <button class="nav active" data-tab="study">01 Study &amp; Triage</button>
     <button class="nav" data-tab="inv">02 Investigation</button>
     <button class="nav" data-tab="build">03 Build in Blood</button>
@@ -123,6 +123,9 @@ button.ghost:hover { border-color: var(--accent-hi); color: var(--blush); }
           <button class="ghost" id="btnSmap">SMAP</button>
           <button class="ghost" id="btnBplist">BPLIST</button>
           <button class="ghost" id="btnCerts">CERTS</button>
+          <button class="ghost" id="btnYara">YARA</button>
+          <button class="ghost" id="btnSbom">SBOM</button>
+          <button class="ghost" id="btnHeatmap">HEATMAP</button>
           <button class="ghost" id="btnTaste">TASTE</button>
           <button class="ghost" id="btnGraph">GRAPH</button>
           <button class="ghost" id="btnIocs">IOCs</button>
@@ -268,7 +271,7 @@ document.getElementById('btnTriage').onclick = async () => {
   const r = await callTool('core_target_open', { path: document.getElementById('triagePath').value.trim() });
   document.getElementById('triageOut').textContent = r.payload_json; refresh();
 };
-for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnX86','native_x86_prologues'],['btnArm64','native_arm64_prologues'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnPcap','network_pcap_inspect'],['btnCarve','firmware_carve_signatures'],['btnWasm','wasm_deep_inspect'],['btnJava','jvm_class_inspect'],['btnDotnet','dotnet_clr_inspect'],['btnReaproof','reaproof_audit'],['btnChecksec','binary_checksec'],['btnRuntime','runtime_fingerprint'],['btnAiModel','ai_model_inspect'],['btnGameArc','game_archive_inspect'],['btnPyc','pyc_inspect'],['btnSmap','sourcemap_inspect'],['btnBplist','bplist_inspect'],['btnCerts','cert_inspect'],['btnTaste','extract_taste'],['btnGraph','binary_graph'],['btnIocs','ioc_extract']]) {
+for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnX86','native_x86_prologues'],['btnArm64','native_arm64_prologues'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnPcap','network_pcap_inspect'],['btnCarve','firmware_carve_signatures'],['btnWasm','wasm_deep_inspect'],['btnJava','jvm_class_inspect'],['btnDotnet','dotnet_clr_inspect'],['btnReaproof','reaproof_audit'],['btnChecksec','binary_checksec'],['btnRuntime','runtime_fingerprint'],['btnAiModel','ai_model_inspect'],['btnGameArc','game_archive_inspect'],['btnPyc','pyc_inspect'],['btnSmap','sourcemap_inspect'],['btnBplist','bplist_inspect'],['btnCerts','cert_inspect'],['btnYara','yara_rule_scan'],['btnSbom','sbom_cyclonedx'],['btnHeatmap','entropy_heatmap'],['btnTaste','extract_taste'],['btnGraph','binary_graph'],['btnIocs','ioc_extract']]) {
   document.getElementById(btnId).onclick = async () => {
     const r = await callTool(toolId, { path: document.getElementById('triagePath').value.trim() });
     document.getElementById('triageOut').textContent = r.payload_json; refresh();

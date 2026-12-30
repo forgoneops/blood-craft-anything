@@ -33,7 +33,7 @@
   <!-- Top status bar -->
   <text x="86" y="100" fill="#FFDDD4" fill-opacity="0.72" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="16" letter-spacing="3">BLOOD v0.0.26 · ZERO GC · ZERO UNSAFE · MCP 2024-11-05</text>
   <polygon points="1276,78 1496,78 1510,92 1510,114 1290,114 1276,100" fill="#80031F" fill-opacity="0.55" stroke="#FF4157" stroke-width="1"/>
-  <text x="1393" y="101" text-anchor="middle" fill="#FFDDD4" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="14" font-weight="700" letter-spacing="2">RELEASE v2.0.0</text>
+  <text x="1393" y="101" text-anchor="middle" fill="#FFDDD4" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="14" font-weight="700" letter-spacing="2">RELEASE v2.1.0</text>
 
   <!-- Left editorial typography -->
   <g filter="url(#bs-ink)">
@@ -48,7 +48,7 @@
   <!-- Metric pills -->
   <g font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="15" font-weight="700">
     <polygon points="88,616 266,616 278,628 278,668 100,668 88,656" fill="#111111" stroke="#EDECE7" stroke-opacity="0.22"/>
-    <text x="183" y="648" text-anchor="middle" fill="#EDECE7">56 TOOLS / 18 SETS</text>
+    <text x="183" y="648" text-anchor="middle" fill="#EDECE7">60 TOOLS / 19 SETS</text>
 
     <polygon points="296,616 468,616 480,628 480,668 308,668 296,656" fill="#111111" stroke="#DC1F3A" stroke-opacity="0.65"/>
     <text x="388" y="648" text-anchor="middle" fill="#FFDDD4">CHECKSEC A (100)</text>

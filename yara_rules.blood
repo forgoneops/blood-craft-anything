@@ -1,0 +1,148 @@
+namespace blood_craft_anything.yara_rules
+
+@derive(std.Json, Eq, Show)
+pub struct RuleMatch {
+    pub rule_id: str
+    pub category: str
+    pub severity: str
+    pub offset: u64
+    pub indicator: str
+    pub description: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct YaraScanReport {
+    pub path: str
+    pub scanned_bytes: u64
+    pub rules_evaluated: u64
+    pub match_count: u64
+    pub matches: Vec<RuleMatch> = []
+}
+
+priv fn find_bytes_first(hay: [u8], pat: [u8]) -> Option<u64> {
+    let n = pat.len()
+    if n == 0 || n > hay.len() { return .None }
+    let first = pat[0]
+    let limit = hay.len() - n + 1
+    let i: u64 = 0
+    while i < limit {
+        if hay[i] == first {
+            let ok = for j in 1..n {
+                if hay[i + j] != pat[j] { break false }
+            } else { true }
+            if ok { return .Some(i) }
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn find_ascii_first(hay: [u8], needle: str) -> Option<u64> {
+    let b = std.bytes.of_str(needle)
+    find_bytes_first(hay, b.view_of())
+}
+
+/// Pure-Blood YARA-lite signature & threat/packer/secret rule engine (18 built-in rules, zero external deps).
+pub fn scan_rules_bytes(path: str, data: [u8], custom_needle: str) -> YaraScanReport {
+    let limit = if data.len() > 16_777_216 { 16_777_216 } else { data.len() }
+    let slice = data[0..limit]
+    let hits: Vec<RuleMatch> = []
+    let evaluated: u64 = 0
+
+    let str_rules: Vec<(str, str, str, str, str)> = [
+        ("PACKER_UPX", "packer", "medium", "UPX!", "UPX executable packer signature"),
+        ("PACKER_PYINSTALLER", "packer", "medium", "PYZ-00.pyz", "PyInstaller bundled Python archive"),
+        ("PACKER_ELECTRON_FUSES", "packer", "info", "dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX", "Electron Fuses sentinel wire"),
+        ("PACKER_BUN_SEA", "packer", "info", "---- Bun! ----", "Bun standalone single-file executable"),
+        ("PACKER_NODE_SEA", "packer", "info", "NODE_SEA_BLOB", "Node.js Single Executable Application blob"),
+        ("SECRET_PEM_KEY", "crypto", "critical", "-----BEGIN PRIVATE KEY-----", "Embedded unencrypted PEM private key"),
+        ("SECRET_RSA_KEY", "crypto", "critical", "-----BEGIN RSA PRIVATE KEY-----", "Embedded RSA private key"),
+        ("SECRET_AWS_KEY", "secret", "critical", "AKIA", "Potential hardcoded AWS Access Key ID prefix"),
+        ("SECRET_GH_PAT", "secret", "critical", "ghp_", "Potential hardcoded GitHub Personal Access Token"),
+        ("SECRET_STRIPE_LIVE", "secret", "critical", "sk_live_", "Potential hardcoded Stripe live secret key"),
+        ("SECRET_SLACK_BOT", "secret", "high", "xoxb-", "Potential hardcoded Slack bot token"),
+        ("NET_TOR_ONION", "network", "high", ".onion", "Tor hidden service onion domain reference"),
+        ("ANTI_LD_PRELOAD", "anti_analysis", "medium", "LD_PRELOAD", "Dynamic linker preload hook/check reference"),
+        ("ANTI_IS_DEBUGGER", "anti_analysis", "medium", "IsDebuggerPresent", "Windows anti-debugging API reference"),
+        ("ANTI_FRIDA_SERVER", "anti_analysis", "high", "frida-server", "Frida instrumentation detection or server string"),
+        ("EXEC_BIN_SH", "execution", "info", "/bin/sh", "POSIX shell invocation path"),
+    ]
+
+    for (rid, cat, sev, pat, desc) in str_rules {
+        evaluated += 1
+        if find_ascii_first(slice, pat) is .Some(off) {
+            hits.push(RuleMatch {
+                rule_id: rid.clone(),
+                category: cat.clone(),
+                severity: sev.clone(),
+                offset: off,
+                indicator: pat.clone(),
+                description: desc.clone(),
+            })
+        }
+    }
+
+    // Binary crypto constant rules: AES S-box & SHA-256 H0
+    evaluated += 1
+    let aes_sbox: Vec<u8> = [0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5]
+    if find_bytes_first(slice, aes_sbox.view_of()) is .Some(off) {
+        hits.push(RuleMatch {
+            rule_id: "CRYPTO_AES_SBOX",
+            category: "crypto",
+            severity: "info",
+            offset: off,
+            indicator: "63 7c 77 7b f2 6b 6f c5",
+            description: "Standard AES forward S-box lookup table",
+        })
+    }
+
+    evaluated += 1
+    let sha256_h0: Vec<u8> = [0x67, 0xe6, 0x09, 0x6a, 0x85, 0xae, 0x67, 0xbb]
+    if find_bytes_first(slice, sha256_h0.view_of()) is .Some(off) {
+        hits.push(RuleMatch {
+            rule_id: "CRYPTO_SHA256_H0",
+            category: "crypto",
+            severity: "info",
+            offset: off,
+            indicator: "67 e6 09 6a 85 ae 67 bb",
+            description: "SHA-256 initial hash constants (little-endian)",
+        })
+    }
+
+    let custom = custom_needle.trim()
+    if !custom.is_empty() {
+        evaluated += 1
+        if find_ascii_first(slice, custom) is .Some(off) {
+            hits.push(RuleMatch {
+                rule_id: "CUSTOM_RULE",
+                category: "custom",
+                severity: "high",
+                offset: off,
+                indicator: custom.clone(),
+                description: "Matched user-supplied custom rule string",
+            })
+        }
+    }
+
+    YaraScanReport {
+        path: path.clone(),
+        scanned_bytes: limit,
+        rules_evaluated: evaluated,
+        match_count: hits.len(),
+        matches: hits,
+    }
+}
+
+pub fn scan_rules_file(path: str, custom_needle: str) -> YaraScanReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    scan_rules_bytes(path, raw.view_of(), custom_needle)
+}
+
+test "yara_rules detects embedded AES S-box, UPX, PEM key, and custom rule" {
+    let buf = std.bytes.Bytes.new()
+    buf.push_str("UPX! -----BEGIN PRIVATE KEY----- custom_token_99 ")
+    buf.push_bytes([0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5])
+    let rep = scan_rules_bytes("/suspect.bin", buf.view_of(), "custom_token_99")
+    assert rep.rules_evaluated == 19
+    assert rep.match_count == 4
+}
