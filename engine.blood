@@ -55,6 +55,11 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "native_elf_sections", toolset: "native", description: "Pure-Blood ELF64 section header table, flags, and per-section entropy parser (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "native_symbols", toolset: "native", description: "Extract dynamic libraries (NEEDED) and demangled native symbols (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "native_function_study", toolset: "native", description: "Disassemble a named native symbol via objdump (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_pe_sections", toolset: "native", description: "Pure-Blood Windows PE32/PE32+ header, subsystem, and section entropy parser (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_macho_inspect", toolset: "native", description: "Pure-Blood Apple Mach-O 64-bit segments and linked dylibs parser (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_hex_dump", toolset: "native", description: "Paged offset + hex + ASCII binary viewer (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_byte_search", toolset: "native", description: "Wildcard hex byte-signature scanner e.g. '7f 45 4c 46 ?? 01' (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "mobile_dex_inspect", toolset: "mobile", description: "Pure-Blood Android Dalvik (.dex) header and class/method/string counts parser (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "archive_zip_list", toolset: "archives", description: "Pure-Blood ZIP / Android APK / JAR / IPA entry scanner (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "archive_asar_show", toolset: "archives", description: "Pure-Blood Electron .asar Pickle header & JSON tree reader (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "database_sqlite_inspect", toolset: "archives", description: "Read-only SQLite3 page size, tables, and schema inspector (requires Deep mode)", requires_deep: true },
@@ -77,6 +82,7 @@ pub fn init_engine(
     if enable_all {
         let _ = ts.insert("formats")
         let _ = ts.insert("native")
+        let _ = ts.insert("mobile")
         let _ = ts.insert("archives")
         let _ = ts.insert("js")
         let _ = ts.insert("compare")
@@ -96,7 +102,8 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
     let defs: Vec<(str, str)> = [
         ("core", "Durable working memory: brief, plan, hypotheses, findings, unknowns, handoff, report"),
         ("formats", "Format-aware magic header, ELF/PE/Mach-O/WASM/APK/ASAR/SQLite & entropy triage"),
-        ("native", "ELF64 section headers, dynamic libs, demangled symbols, disassembly, and paged string search"),
+        ("native", "ELF64/PE32+/Mach-O64 parsers, symbols, disassembly, hex dump, wildcard byte search, and paged strings"),
+        ("mobile", "Pure-Blood Android Dalvik (.dex) header & table count inspector"),
         ("archives", "Pure-Blood ZIP/APK/JAR scanner, Electron .asar tree reader, and read-only SQLite3 schema inspector"),
         ("js", "JavaScript/TypeScript/Electron API endpoint, IPC channel, and secret scanner"),
         ("compare", "Two-target binary/archive fingerprint, entropy, and string diffing"),
@@ -132,7 +139,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -149,6 +156,12 @@ priv struct SymbolArg { path: str = "", filter: str = "", max_syms: u64 = 120 }
 
 @derive(std.Json)
 priv struct DisasmArg { path: str = "", symbol: str = "" }
+
+@derive(std.Json)
+priv struct HexDumpArg { path: str = "", offset: u64 = 0, length: u64 = 256 }
+
+@derive(std.Json)
+priv struct ByteSearchArg { path: str = "", pattern: str = "", max_hits: u64 = 50 }
 
 @derive(std.Json)
 priv struct FeatureFindArg { path: str = "", query: str = "", offset: u64 = 0, limit: u64 = 25 }
@@ -437,6 +450,79 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_pe_sections" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.pe_macho.inspect_pe_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading PE '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "PE(${rep.arch}, ${rep.subsystem}) sections=${rep.sections.len()}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_pe, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_macho_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.pe_macho.inspect_macho64_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading Mach-O '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "Mach-O64(${rep.arch}) segments=${rep.segments.len()}, dylibs=${rep.dylibs.len()}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_macho64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_hex_dump" => {
+            let arg = std.json.decode<HexDumpArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, offset, length}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let pg = blood_craft_anything.hex_search.hex_dump_file(arg.path, arg.offset, arg.length) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed hex dumping '${arg.path}'")
+            }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(pg) }
+        }
+        "native_byte_search" => {
+            let arg = std.json.decode<ByteSearchArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, pattern}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.hex_search.search_hex_pattern_file(arg.path, arg.pattern, arg.max_hits) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed byte search on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "byte_search '${rep.pattern}': ${rep.offsets.len()} hit(s) in ${rep.scanned_bytes}B",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "mobile_dex_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.dex_mobile.inspect_dex_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading DEX '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "DEX v${rep.version}: classes=${rep.class_defs}, methods=${rep.method_ids}, strings=${rep.string_ids}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_dex, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "archive_zip_list" => {
             let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }

@@ -1,0 +1,132 @@
+namespace blood_craft_anything.hex_search
+
+@derive(std.Json, Eq, Show)
+pub struct HexDumpPage {
+    pub path: str
+    pub offset: u64
+    pub length: u64
+    pub total_size: u64
+    pub lines: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ByteSearchReport {
+    pub path: str
+    pub pattern: str
+    pub scanned_bytes: u64
+    pub offsets: Vec<u64> = []
+}
+
+priv fn hex_nibble(n: u8) -> u8 {
+    if n < 10 { '0' + n } else { 'a' + (n - 10) }
+}
+
+priv fn parse_hex_digit(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' { return .Some(b - '0') }
+    if b >= 'a' && b <= 'f' { return .Some(b - 'a' + 10) }
+    if b >= 'A' && b <= 'F' { return .Some(b - 'A' + 10) }
+    .None
+}
+
+priv fn push_hex_u8(mut out: std.bytes.Bytes, b: u8) {
+    out.push_byte(hex_nibble((b >> 4) & 0x0f))
+    out.push_byte(hex_nibble(b & 0x0f))
+}
+
+priv fn push_hex_u32(mut out: std.bytes.Bytes, v: u64) {
+    push_hex_u8(mut out, ((v >> 24) & 0xff).to_u8())
+    push_hex_u8(mut out, ((v >> 16) & 0xff).to_u8())
+    push_hex_u8(mut out, ((v >> 8) & 0xff).to_u8())
+    push_hex_u8(mut out, (v & 0xff).to_u8())
+}
+
+/// Formats a bounded offset + hex + ASCII dump page (16 bytes per row, max 4096 bytes).
+pub fn format_hex_dump(path: str, data: [u8], offset: u64, length: u64) -> HexDumpPage {
+    let lim = if length == 0 || length > 4096 { 256 } else { length }
+    let lines: Vec<str> = []
+    if offset >= data.len() {
+        return HexDumpPage { path: path.clone(), offset, length: 0, total_size: data.len(), lines }
+    }
+    let end = if offset + lim > data.len() { data.len() } else { offset + lim }
+    let pos = offset
+    while pos < end {
+        let row = std.bytes.Bytes.with_capacity(80)
+        push_hex_u32(mut row, pos)
+        row.push_str(": ")
+        let row_end = if pos + 16 > end { end } else { pos + 16 }
+        for i in 0..16 {
+            if pos + i < row_end {
+                push_hex_u8(mut row, data[pos + i])
+                row.push_byte(' ')
+            } else {
+                row.push_str("   ")
+            }
+        }
+        row.push_byte('|')
+        for i in pos..row_end {
+            let b = data[i]
+            row.push_byte(if b >= 32 && b <= 126 { b } else { '.' })
+        }
+        row.push_byte('|')
+        lines.push(row.to_str() ?? "")
+        pos += 16
+    }
+    HexDumpPage { path: path.clone(), offset, length: end - offset, total_size: data.len(), lines }
+}
+
+pub fn hex_dump_file(path: str, offset: u64, length: u64) -> HexDumpPage needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    format_hex_dump(path, raw.view_of(), offset, length)
+}
+
+/// Scans raw bytes for a hex signature with `??` wildcards (e.g. `"7f 45 4c 46 ?? 01"`).
+pub fn search_hex_pattern(path: str, data: [u8], pattern: str, max_hits: u64) -> ByteSearchReport {
+    let cap = if max_hits == 0 || max_hits > 200 { 50 } else { max_hits }
+    let pat_bytes: Vec<Option<u8>> = []
+    for tok in pattern.trim().split(" ") {
+        let t = tok.trim()
+        if t.is_empty() { continue }
+        if t == "??" || t == "?" {
+            pat_bytes.push(.None)
+        } else if t.len() == 2 {
+            let hi = parse_hex_digit(t.byte(0))
+            let lo = parse_hex_digit(t.byte(1))
+            if hi is .Some(h) && lo is .Some(l) {
+                pat_bytes.push(.Some((h << 4) | l))
+            }
+        }
+    }
+    let hits: Vec<u64> = []
+    if pat_bytes.is_empty() || pat_bytes.len() > data.len() {
+        return ByteSearchReport { path: path.clone(), pattern: pattern.trim(), scanned_bytes: data.len(), offsets: hits }
+    }
+    let limit = data.len() - pat_bytes.len() + 1
+    for i in 0..limit {
+        let ok = for j in 0..pat_bytes.len() {
+            if pat_bytes[j] is .Some(want) {
+                if data[i + j] != want { break false }
+            }
+        } else { true }
+        if ok {
+            hits.push(i)
+            if hits.len() >= cap { break }
+        }
+    }
+    ByteSearchReport { path: path.clone(), pattern: pattern.trim(), scanned_bytes: data.len(), offsets: hits }
+}
+
+pub fn search_hex_pattern_file(path: str, pattern: str, max_hits: u64) -> ByteSearchReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    search_hex_pattern(path, raw.view_of(), pattern, max_hits)
+}
+
+test "hex_search formats hex dump and matches wildcard byte signatures" {
+    let data: Vec<u8> = [0x00, 0x7f, 'E', 'L', 'F', 0x02, 0x01, 0x7f, 'E', 'L', 'F', 0x01, 0x01]
+    let dump = format_hex_dump("/bin", data.view_of(), 0, 16)
+    assert dump.lines.len() == 1
+    assert dump.lines[0].contains("7f 45 4c 46")
+    assert dump.lines[0].contains("|.ELF..|.ELF..|") || dump.lines[0].contains("ELF")
+
+    let sr = search_hex_pattern("/bin", data.view_of(), "7f 45 4c 46 ?? 01", 10)
+    assert sr.offsets.len() == 2 && sr.offsets[0] == 1 && sr.offsets[1] == 7
+}

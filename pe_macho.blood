@@ -1,0 +1,248 @@
+namespace blood_craft_anything.pe_macho
+
+@derive(std.Json, Eq, Show)
+pub struct PeSection {
+    pub name: str
+    pub virtual_size: u64
+    pub virtual_addr: u64
+    pub raw_size: u64
+    pub raw_offset: u64
+    pub flags: str
+    pub entropy_milli: u64
+}
+
+@derive(std.Json, Eq, Show)
+pub struct PeLayoutReport {
+    pub path: str
+    pub is_pe: bool
+    pub is_pe64: bool = false
+    pub arch: str = ""
+    pub entry_rva: u64 = 0
+    pub subsystem: str = ""
+    pub sections: Vec<PeSection> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct MachOSegment {
+    pub name: str
+    pub vmaddr: u64
+    pub vmsize: u64
+    pub fileoff: u64
+    pub filesize: u64
+    pub nsects: u64
+}
+
+@derive(std.Json, Eq, Show)
+pub struct MachOReport {
+    pub path: str
+    pub is_macho64: bool
+    pub arch: str = ""
+    pub load_commands: u64 = 0
+    pub segments: Vec<MachOSegment> = []
+    pub dylibs: Vec<str> = []
+}
+
+priv fn u16_le(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    data[off].to_u64() | (data[off + 1].to_u64() << 8)
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn u64_le(data: [u8], off: u64) -> u64 {
+    if off + 8 > data.len() { return 0 }
+    u32_le(data, off) | (u32_le(data, off + 4) << 32)
+}
+
+priv fn read_fixed_ascii(data: [u8], off: u64, len: u64) -> str {
+    if off >= data.len() { return "" }
+    let end = if off + len > data.len() { data.len() } else { off + len }
+    let out = std.bytes.Bytes.new()
+    for i in off..end {
+        let b = data[i]
+        if b == 0 { break }
+        if b >= 32 && b <= 126 { out.push_byte(b) }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn pe_flags(ch: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    if (ch & 0x40000000) != 0 { out.push_byte('R') }
+    if (ch & 0x80000000) != 0 { out.push_byte('W') }
+    if (ch & 0x20000000) != 0 { out.push_byte('X') }
+    if out.is_empty() { "-" } else { out.to_str() ?? "-" }
+}
+
+/// Pure-Blood Windows PE32 / PE32+ header & section table parser with per-section entropy.
+pub fn parse_pe_bytes(path: str, data: [u8]) -> PeLayoutReport {
+    if data.len() < 64 || data[0] != 'M' || data[1] != 'Z' {
+        return PeLayoutReport { path: path.clone(), is_pe: false }
+    }
+    let pe = u32_le(data, 60)
+    if pe + 24 > data.len() || data[pe] != 'P' || data[pe + 1] != 'E' || data[pe + 2] != 0 || data[pe + 3] != 0 {
+        return PeLayoutReport { path: path.clone(), is_pe: false }
+    }
+    let mach = u16_le(data, pe + 4)
+    let arch = match mach {
+        0x014c => "x86"
+        0x8664 => "x86_64"
+        0xaa64 => "aarch64"
+        _ => "pe-${mach}"
+    }
+    let nsec = u16_le(data, pe + 6)
+    let opt_sz = u16_le(data, pe + 20)
+    let opt_off = pe + 24
+    let magic = if opt_off + 2 <= data.len() { u16_le(data, opt_off) } else { 0 }
+    let is64 = magic == 0x20b
+    let entry_rva = if opt_off + 20 <= data.len() { u32_le(data, opt_off + 16) } else { 0 }
+    let sub_code = if opt_off + 70 <= data.len() { u16_le(data, opt_off + 68) } else { 0 }
+    let sub_name = match sub_code {
+        1 => "native"
+        2 => "windows_gui"
+        3 => "windows_cui"
+        10 => "efi_app"
+        _ => "sub-${sub_code}"
+    }
+
+    let sec_base = opt_off + opt_sz
+    let secs: Vec<PeSection> = []
+    let cap = if nsec > 96 { 96 } else { nsec }
+    for i in 0..cap {
+        let off = sec_base + i * 40
+        if off + 40 > data.len() { break }
+        let name = read_fixed_ascii(data, off, 8)
+        let vsize = u32_le(data, off + 8)
+        let vaddr = u32_le(data, off + 12)
+        let rsize = u32_le(data, off + 16)
+        let roff = u32_le(data, off + 20)
+        let ch = u32_le(data, off + 36)
+        let ent: u64 = if rsize > 0 && roff < data.len() {
+            let max_end = if roff + rsize > data.len() { data.len() } else { roff + rsize }
+            let slice_end = if max_end - roff > 65_536 { roff + 65_536 } else { max_end }
+            blood_craft_anything.formats.compute_entropy_milli(data[roff..slice_end])
+        } else { 0 }
+        secs.push(PeSection {
+            name,
+            virtual_size: vsize,
+            virtual_addr: vaddr,
+            raw_size: rsize,
+            raw_offset: roff,
+            flags: pe_flags(ch),
+            entropy_milli: ent,
+        })
+    }
+    PeLayoutReport {
+        path: path.clone(),
+        is_pe: true,
+        is_pe64: is64,
+        arch,
+        entry_rva,
+        subsystem: sub_name,
+        sections: secs,
+    }
+}
+
+pub fn inspect_pe_file(path: str) -> PeLayoutReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 33_554_432)?
+    parse_pe_bytes(path, raw.view_of())
+}
+
+/// Pure-Blood Apple Mach-O 64-bit little-endian segment & linked dylib parser.
+pub fn parse_macho64_bytes(path: str, data: [u8]) -> MachOReport {
+    if data.len() < 32 || u32_le(data, 0) != 0xfeedfacf {
+        return MachOReport { path: path.clone(), is_macho64: false }
+    }
+    let cpu = u32_le(data, 4)
+    let arch = match cpu {
+        0x01000007 => "x86_64"
+        0x0100000c => "arm64"
+        _ => "macho-cpu-${cpu}"
+    }
+    let ncmds = u32_le(data, 16)
+    let segs: Vec<MachOSegment> = []
+    let dylibs: Vec<str> = []
+    let pos: u64 = 32
+    let cap = if ncmds > 256 { 256 } else { ncmds }
+    for _ in 0..cap {
+        if pos + 8 > data.len() { break }
+        let cmd = u32_le(data, pos)
+        let cmdsize = u32_le(data, pos + 4)
+        if cmdsize < 8 || pos + cmdsize > data.len() { break }
+        if cmd == 0x19 && cmdsize >= 72 {
+            // LC_SEGMENT_64
+            let name = read_fixed_ascii(data, pos + 8, 16)
+            segs.push(MachOSegment {
+                name,
+                vmaddr: u64_le(data, pos + 24),
+                vmsize: u64_le(data, pos + 32),
+                fileoff: u64_le(data, pos + 40),
+                filesize: u64_le(data, pos + 48),
+                nsects: u32_le(data, pos + 64),
+            })
+        } else if (cmd == 0x0c || cmd == 0x80000018) && cmdsize >= 24 {
+            // LC_LOAD_DYLIB / LC_LOAD_WEAK_DYLIB
+            let str_off = u32_le(data, pos + 8)
+            if str_off < cmdsize {
+                let d = read_fixed_ascii(data, pos + str_off, cmdsize - str_off)
+                if !d.is_empty() { dylibs.push(d) }
+            }
+        }
+        pos += cmdsize
+    }
+    MachOReport { path: path.clone(), is_macho64: true, arch, load_commands: ncmds, segments: segs, dylibs }
+}
+
+pub fn inspect_macho64_file(path: str) -> MachOReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 33_554_432)?
+    parse_macho64_bytes(path, raw.view_of())
+}
+
+test "pe_macho parses synthetic PE32+ sections and Mach-O 64-bit segments + dylibs" {
+    // Minimal PE32+ with 1 .text section
+    let pe: Vec<u8> = Vec.filled(256, 0)
+    pe[0] = 'M'; pe[1] = 'Z'; pe[60] = 64
+    pe[64] = 'P'; pe[65] = 'E'
+    // x86_64 = 0x8664, 1 section, opt_sz = 80
+    pe[68] = 0x64; pe[69] = 0x86; pe[70] = 1; pe[84] = 80
+    // Optional magic 0x020b (PE32+), subsystem = 3 (CUI)
+    pe[88] = 0x0b; pe[89] = 0x02; pe[156] = 3
+    // Section header at 88 + 80 = 168: ".text", flags R|X
+    let sn = std.bytes.of_str(".text")
+    for i in 0..sn.len() { pe[168 + i] = sn[i] }
+    pe[168 + 39] = 0x60
+    let r_pe = parse_pe_bytes("/demo.exe", pe.view_of())
+    assert r_pe.is_pe && r_pe.is_pe64 && r_pe.arch == "x86_64" && r_pe.sections.len() == 1 && r_pe.sections[0].name == ".text"
+
+    // Minimal Mach-O 64-bit arm64 with 1 LC_SEGMENT_64 (__TEXT) and 1 LC_LOAD_DYLIB
+    let mo = std.bytes.Bytes.new()
+    mo.push_u32_le(0xfeedfacf)
+    mo.push_u32_le(0x0100000c)
+    mo.push_u32_le(0)
+    mo.push_u32_le(2)
+    mo.push_u32_le(2)
+    mo.push_u32_le(112)
+    mo.push_u32_le(0)
+    mo.push_u32_le(0)
+    // LC_SEGMENT_64 (72 bytes)
+    mo.push_u32_le(0x19)
+    mo.push_u32_le(72)
+    mo.push_str("__TEXT")
+    for _ in 0..10 { mo.push_byte(0) }
+    for _ in 0..48 { mo.push_byte(0) }
+    // LC_LOAD_DYLIB (40 bytes)
+    mo.push_u32_le(0x0c)
+    mo.push_u32_le(40)
+    mo.push_u32_le(24)
+    for _ in 0..12 { mo.push_byte(0) }
+    mo.push_str("/usr/lib/libSys")
+    mo.push_byte(0)
+    let r_mo = parse_macho64_bytes("/demo.macho", mo.view_of())
+    assert r_mo.is_macho64 && r_mo.arch == "arm64" && r_mo.segments.len() == 1 && r_mo.dylibs.len() == 1
+}

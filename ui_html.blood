@@ -86,7 +86,11 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary_or_package" style="flex:1">
           <button class="primary" id="btnTriage">TRIAGE</button>
-          <button class="ghost" id="btnElfSec">ELF SECTIONS</button>
+          <button class="ghost" id="btnElfSec">ELF</button>
+          <button class="ghost" id="btnPeSec">PE</button>
+          <button class="ghost" id="btnMacho">MACH-O</button>
+          <button class="ghost" id="btnDex">DEX</button>
+          <button class="ghost" id="btnHex">HEXDUMP</button>
           <button class="ghost" id="btnSymbols">SYMBOLS</button>
           <button class="ghost" id="btnZip">ZIP/APK</button>
           <button class="ghost" id="btnAsar">ASAR</button>
@@ -213,7 +217,7 @@ document.getElementById('btnTriage').onclick = async () => {
   const r = await callTool('core_target_open', { path: document.getElementById('triagePath').value.trim() });
   document.getElementById('triageOut').textContent = r.payload_json; refresh();
 };
-for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan']]) {
+for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan']]) {
   document.getElementById(btnId).onclick = async () => {
     const r = await callTool(toolId, { path: document.getElementById('triagePath').value.trim() });
     document.getElementById('triageOut').textContent = r.payload_json; refresh();

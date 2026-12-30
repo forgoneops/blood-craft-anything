@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "0.2.0"
+pub const VERSION: str = "0.3.0"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -42,7 +42,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "elf-sections" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
             command = a.clone()
         } else if a == "--agent" {
             if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
@@ -107,6 +107,37 @@ pub fn main() -> u8 {
                 let enc = std.json.encode(rep)
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 if rep.is_elf64 { 0u8 } else { 1u8 }
+            }
+            "pe-sections" => {
+                let rep = blood_craft_anything.pe_macho.inspect_pe_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_pe { 0u8 } else { 1u8 }
+            }
+            "macho" => {
+                let rep = blood_craft_anything.pe_macho.inspect_macho64_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_macho64 { 0u8 } else { 1u8 }
+            }
+            "dex" => {
+                let rep = blood_craft_anything.dex_mobile.inspect_dex_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_dex { 0u8 } else { 1u8 }
+            }
+            "hexdump" => {
+                let off = std.num.parse_u64(cfg.arg2) ?? 0
+                let pg = blood_craft_anything.hex_search.hex_dump_file(cfg.arg1, off, 256) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(pg)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "byte-search" => {
+                let rep = blood_craft_anything.hex_search.search_hex_pattern_file(cfg.arg1, cfg.arg2, 50) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
             }
             "symbols" => {
                 let rep = blood_craft_anything.native_re.extract_native_symbols(cfg.arg1, cfg.arg2, 120)

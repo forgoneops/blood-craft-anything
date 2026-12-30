@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/language-Blood%20v0.0.26-D65359?style=flat-square" alt="Blood v0.0.26" />
-  <img src="https://img.shields.io/badge/tools-26%20MCP%20%2B%20CLI-D69E5C?style=flat-square" alt="26 MCP + CLI Tools" />
+  <img src="https://img.shields.io/badge/tools-31%20MCP%20%2B%20CLI-D69E5C?style=flat-square" alt="31 MCP + CLI Tools" />
   <img src="https://img.shields.io/badge/unsafe-0%20blocks-7FB38A?style=flat-square" alt="Zero Unsafe" />
   <img src="https://img.shields.io/badge/license-Apache--2.0-9BA294?style=flat-square" alt="Apache-2.0" />
 </p>
@@ -31,12 +31,15 @@ flowchart LR
 | L0 | `evidence.blood` | Evidence-first working memory (`Brief`, `PlanStep`, `Hypothesis`, `Finding`, `Unknown`, `Journal`, `Handoff`), typed epistemic `ClaimKind` (`Observed` / `Derived` / `Inferred`), mandatory `ev-*` citation enforcement, atomic JSON persistence, Markdown report generator |
 | L0 | `formats.blood` | Pure-Blood magic-byte inspector (`ELF64/32`, `PE/COFF`, `Mach-O/Fat`, `WASM` LEB128 section parser, `Android APK`, `ZIP`, `Electron ASAR`, `SQLite3`, `PDF`, `PNG/JPEG`, `GZIP/ZSTD`), integer milli-bit Shannon entropy (`packed_suspect >= 7200`), FNV-1a fingerprint, tagged string extractor (`url`, `secret_suspect`, `path`) |
 | L1 | `native_re.blood` | Pure-Blood **ELF64 section header table** parser (`.shstrtab`, virtual addresses, flags `W/A/X`, per-section entropy), dynamic libraries (`NEEDED`), demangled symbol extraction (`nm -C`), and function disassembly (`objdump -d -C`) |
+| L1 | `pe_macho.blood` | Pure-Blood **Windows PE32/PE32+** section/subsystem/entropy parser and **Apple Mach-O 64-bit** `LC_SEGMENT_64` + `LC_LOAD_DYLIB` parser |
+| L1 | `dex_mobile.blood` | Pure-Blood **Android Dalvik (`.dex`)** header, version, and class/method/field/string table parser |
+| L1 | `hex_search.blood` | Paged offset + hex + ASCII binary viewer (`hexdump`) and wildcard hex byte-signature scanner (`byte-search`, e.g. `7f 45 4c 46 ?? 01`) |
 | L1 | `archives_db.blood` | Pure-Blood **ZIP / Android APK / JAR / IPA** local header scanner, pure-Blood **Electron `.asar`** Pickle header & JSON tree reader, and read-only **SQLite3** page size / `.tables` / `.schema` inspector |
 | L1 | `js_web.blood` | JavaScript / TypeScript / Electron bundle scanner extracting `fetch`/`axios`/`WebSocket` endpoints, Electron IPC channels (`ipcRenderer`/`ipcMain`), and hardcoded secret suspects |
 | L1 | `analysis.blood` | Target triage, paged string search with explicit byte coverage ("Absence is not proof"), two-target fingerprint/entropy/string diffing, and `rebuild_check` parity scorer |
 | L2 | `clean_room.blood` | Default-on **Clean Room** boundary (refuses reading target internals until `--deep`) + strict `--read-root` / `--write-root` path containment |
 | L3 | `builder.blood` | **Build in Blood** reconstruction engine: generates `package.blood`, `main.blood`, and clean-room `SPEC.md`, optionally invokes a coding agent (`--agent grok|claude|codex`), runs `blood check` / `blood test` / `blood build`, and scores parity |
-| L4 | `engine.blood` | Unified `ToolSpec` registry (**26 tools across 8 dynamic toolsets**) shared by CLI, MCP, and Web UI |
+| L4 | `engine.blood` | Unified `ToolSpec` registry (**31 tools across 9 dynamic toolsets**) shared by CLI, MCP, and Web UI |
 | L5 | `mcp.blood` | Interactive line-delimited JSON-RPC 2.0 MCP stdio server (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read` `evidence://<id>`) |
 | L6 | `server.blood` + `ui_html.blood` + `main.blood` | Loopback HTTP Workbench UI (`http://127.0.0.1:4174`, Apple HIG + 45° cut corners, XSS-safe DOM) and full CLI |
 

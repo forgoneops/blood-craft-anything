@@ -1,0 +1,59 @@
+namespace blood_craft_anything.dex_mobile
+
+@derive(std.Json, Eq, Show)
+pub struct DexReport {
+    pub path: str
+    pub is_dex: bool
+    pub version: str = ""
+    pub file_size: u64 = 0
+    pub string_ids: u64 = 0
+    pub type_ids: u64 = 0
+    pub proto_ids: u64 = 0
+    pub field_ids: u64 = 0
+    pub method_ids: u64 = 0
+    pub class_defs: u64 = 0
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+/// Pure-Blood Android Dalvik Executable (`.dex`) header parser.
+pub fn parse_dex_bytes(path: str, data: [u8]) -> DexReport {
+    if data.len() < 112 || data[0] != 'd' || data[1] != 'e' || data[2] != 'x' || data[3] != '\n' || data[7] != 0 {
+        return DexReport { path: path.clone(), is_dex: false }
+    }
+    let ver = std.text.from_utf8_slice(data[4..7]) catch { std.Malformed { .. } => "???" }
+    DexReport {
+        path: path.clone(),
+        is_dex: true,
+        version: ver,
+        file_size: u32_le(data, 32),
+        string_ids: u32_le(data, 56),
+        type_ids: u32_le(data, 64),
+        proto_ids: u32_le(data, 72),
+        field_ids: u32_le(data, 80),
+        method_ids: u32_le(data, 88),
+        class_defs: u32_le(data, 96),
+    }
+}
+
+pub fn inspect_dex_file(path: str) -> DexReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    parse_dex_bytes(path, raw.view_of())
+}
+
+test "dex_mobile parses synthetic Android DEX v039 header counts" {
+    let dex: Vec<u8> = Vec.filled(112, 0)
+    dex[0] = 'd'; dex[1] = 'e'; dex[2] = 'x'; dex[3] = '\n'; dex[4] = '0'; dex[5] = '3'; dex[6] = '9'; dex[7] = 0
+    dex[32] = 112
+    dex[56] = 42
+    dex[88] = 17
+    dex[96] = 5
+    let r = parse_dex_bytes("/classes.dex", dex.view_of())
+    assert r.is_dex && r.version == "039" && r.string_ids == 42 && r.method_ids == 17 && r.class_defs == 5
+}
