@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "0.3.0"
+pub const VERSION: str = "0.4.0"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -42,7 +42,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
             command = a.clone()
         } else if a == "--agent" {
             if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
@@ -171,6 +171,40 @@ pub fn main() -> u8 {
             }
             "js-scan" => {
                 let rep = blood_craft_anything.js_web.scan_js_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "oracle" => {
+                let rep = blood_craft_anything.oracle_harden.run_oracle_diff(blood_craft_anything.oracle_harden.OracleRequest {
+                    original_bin: cfg.arg1.clone(),
+                    rebuilt_bin: cfg.arg2.clone(),
+                    args: [],
+                })
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.matched { 0u8 } else { 1u8 }
+            }
+            "reaproof" => {
+                let rep = blood_craft_anything.oracle_harden.reaproof_audit_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "har-map" => {
+                let rep = blood_craft_anything.har_taste.attribute_har_files(cfg.arg1, cfg.arg2) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "extract-taste" => {
+                let rep = blood_craft_anything.har_taste.extract_taste_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "graph" => {
+                let rep = blood_craft_anything.har_taste.build_binary_graph(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
                 let enc = std.json.encode(rep)
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8

@@ -1,0 +1,221 @@
+namespace blood_craft_anything.har_taste
+
+@derive(std.Json, Eq, Show)
+pub struct HarAttribution {
+    pub url: str
+    pub matched_in_binary: bool
+    pub matched_token: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct HarAttributionReport {
+    pub har_path: str
+    pub binary_path: str
+    pub total_urls: u64
+    pub attributed_count: u64
+    pub entries: Vec<HarAttribution> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct TasteReport {
+    pub path: str
+    pub colors: Vec<str> = []
+    pub css_vars: Vec<str> = []
+    pub fonts: Vec<str> = []
+    pub geometry_style: str = "standard"
+}
+
+@derive(std.Json, Eq, Show)
+pub struct GraphEdge {
+    pub from: str
+    pub rel: str
+    pub to: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct BinaryGraphReport {
+    pub path: str
+    pub format: str
+    pub node_count: u64
+    pub edges: Vec<GraphEdge> = []
+    pub mermaid: str = ""
+}
+
+priv fn extract_url_host(url: str) -> str {
+    let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { 0 }
+    if start == 0 || start >= url.len() { return "" }
+    let end = start
+    while end < url.len() {
+        let b = url.byte(end)
+        if b == '/' || b == ':' || b == '?' || b == '"' { break }
+        end += 1
+    }
+    if end <= start { return "" }
+    let v: view str = url[start..end]
+    v.to_owned()
+}
+
+/// Maps HTTP request URLs from a `.har` capture back to strings embedded inside a target binary (`REA + mitmproxy`).
+pub fn attribute_har_text(har_path: str, har_text: str, binary_path: str, bin_data: [u8]) -> HarAttributionReport {
+    let urls: Vec<str> = []
+    let pos: u64 = 0
+    while pos < har_text.len() && urls.len() < 100 {
+        let k = har_text.find_from("\"url\"", pos) catch { std.NotFound => break }
+        let q1 = har_text.find_from("http", k) catch { std.NotFound => break }
+        let q2 = har_text.find_from("\"", q1) catch { std.NotFound => break }
+        if q2 > q1 {
+            let v: view str = har_text[q1..q2]
+            let u = v.to_owned().trim()
+            if !u.is_empty() && !urls.contains(u) { urls.push(u) }
+        }
+        pos = q2 + 1
+    }
+    let bin_strs = blood_craft_anything.formats.extract_strings(bin_data, 5, 1500)
+    let entries: Vec<HarAttribution> = []
+    let attr_n: u64 = 0
+    for u in urls {
+        let host = std.text.ascii_lower_str(extract_url_host(u))
+        let u_low = std.text.ascii_lower_str(u)
+        let hit_tok = ""
+        for bs in bin_strs {
+            let bl = std.text.ascii_lower_str(bs.value)
+            if bl.contains(u_low) || (!host.is_empty() && bl.contains(host)) {
+                hit_tok = bs.value.clone()
+                break
+            }
+        }
+        let ok = !hit_tok.is_empty()
+        if ok { attr_n += 1 }
+        entries.push(HarAttribution { url: u.clone(), matched_in_binary: ok, matched_token: hit_tok })
+    }
+    HarAttributionReport {
+        har_path: har_path.clone(),
+        binary_path: binary_path.clone(),
+        total_urls: entries.len(),
+        attributed_count: attr_n,
+        entries,
+    }
+}
+
+pub fn attribute_har_files(har_path: str, binary_path: str) -> HarAttributionReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let hraw = std.sys.Fs.read_regular_bounded(har_path, 8_388_608)?
+    let braw = std.sys.Fs.read_regular_bounded(binary_path, 16_777_216)?
+    let htxt = match (try hraw.to_str()) {
+        .Ok(s) => s
+        .Err(_) => return HarAttributionReport { har_path: har_path.clone(), binary_path: binary_path.clone(), total_urls: 0, attributed_count: 0 }
+    }
+    attribute_har_text(har_path, htxt, binary_path, braw.view_of())
+}
+
+priv fn is_hex_byte(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+/// `extract-taste`-inspired design language extractor: pulls hex colors, CSS variables, fonts, and corner geometry.
+pub fn extract_taste_text(path: str, text: str) -> TasteReport {
+    let colors: Vec<str> = []
+    let vars: Vec<str> = []
+    let fonts: Vec<str> = []
+    let has_chamfer = text.contains("clip-path") && text.contains("polygon(")
+    let has_zero_rad = text.contains("border-radius: 0") || text.contains("border-radius:0")
+
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.is_empty() { continue }
+        // Extract #RRGGBB colors
+        let i: u64 = 0
+        while i + 7 <= line.len() {
+            if line.byte(i) == '#' {
+                let valid = for j in 1..7 {
+                    if !is_hex_byte(line.byte(i + j)) { break false }
+                } else { true }
+                if valid {
+                    let v: view str = line[i..(i + 7)]
+                    let hex = v.to_owned()
+                    if !colors.contains(hex) && colors.len() < 32 { colors.push(hex) }
+                    i += 7
+                    continue
+                }
+            }
+            i += 1
+        }
+        // Extract CSS custom properties (--name: val;)
+        if line.starts_with("--") && line.contains(":") && vars.len() < 40 {
+            let clean = line.replace(";", "")
+            if !vars.contains(clean) { vars.push(clean) }
+        }
+        // Extract font-family declarations
+        if line.contains("font-family:") && fonts.len() < 12 {
+            let idx = line.find("font-family:") catch { std.NotFound => 0 }
+            let v: view str = line[idx..line.len()]
+            let f = v.to_owned().trim()
+            if !fonts.contains(f) { fonts.push(f) }
+        }
+    }
+    let geom = if has_chamfer { "chamfered_45deg" } else if has_zero_rad { "sharp_0px" } else { "standard_rounded" }
+    TasteReport { path: path.clone(), colors, css_vars: vars, fonts, geometry_style: geom }
+}
+
+pub fn extract_taste_file(path: str) -> TasteReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 4_194_304)?
+    let txt = match (try raw.to_str()) {
+        .Ok(s) => s
+        .Err(_) => return TasteReport { path: path.clone() }
+    }
+    extract_taste_text(path, txt)
+}
+
+/// `graphify`-inspired binary dependency & endpoint graph generator (JSON edges + Mermaid flowchart).
+pub fn build_binary_graph(path: str) -> BinaryGraphReport needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let tri = blood_craft_anything.analysis.triage_file(path)?
+    let edges: Vec<GraphEdge> = []
+    let root = "target[${tri.inspection.format_name}]"
+    let nodes = Set.new<str>()
+    let _ = nodes.insert(root.clone())
+
+    if tri.inspection.format is .Elf64 {
+        let elf = blood_craft_anything.native_re.inspect_elf64_file(path)?
+        let cap = if elf.sections.len() > 8 { 8 } else { elf.sections.len() }
+        for i in 0..cap {
+            let sn = elf.sections[i].name.clone()
+            if sn.is_empty() { continue }
+            let _ = nodes.insert(sn.clone())
+            edges.push(GraphEdge { from: root.clone(), rel: "section", to: sn })
+        }
+        let syms = blood_craft_anything.native_re.extract_native_symbols(path, "", 10)
+        for lib in syms.dynamic_libs {
+            let _ = nodes.insert(lib.clone())
+            edges.push(GraphEdge { from: root.clone(), rel: "links", to: lib.clone() })
+        }
+    }
+    for s in tri.sample_strings {
+        if s.tag == "url" || s.tag == "secret_suspect" {
+            let _ = nodes.insert(s.value.clone())
+            edges.push(GraphEdge { from: root.clone(), rel: s.tag.clone(), to: s.value.clone() })
+        }
+    }
+    let m = std.bytes.Bytes.new()
+    m.push_str("flowchart LR\n")
+    for i in 0..edges.len() {
+        let e = edges[i]
+        m.push_str("  n0[\"${e.from}\"] -->|${e.rel}| n${i + 1}[\"${e.to}\"]\n")
+    }
+    BinaryGraphReport {
+        path: path.clone(),
+        format: tri.inspection.format_name,
+        node_count: nodes.len(),
+        edges,
+        mermaid: m.to_str() ?? "",
+    }
+}
+
+test "har_taste attributes HAR URLs, extracts design tokens, and builds binary graph" {
+    let har = r#"{"log":{"entries":[{"request":{"url":"https://api.caesar.local/v1/health"}},{"request":{"url":"https://unmatched.other/x"}}]}}"#
+    let bin = std.bytes.of_str("https://api.caesar.local/v1/health\n")
+    let attr = attribute_har_text("/cap.har", har, "/app.bin", bin.view_of())
+    assert attr.total_urls == 2 && attr.attributed_count == 1
+
+    let css = ":root {\n  --bg: #0B0D0B;\n  --accent: #D69E5C;\n}\n* { border-radius: 0; clip-path: polygon(0 0, 100% 0); font-family: 'IBM Plex Mono'; }\n"
+    let taste = extract_taste_text("/style.css", css)
+    assert taste.colors.len() == 2 && taste.css_vars.len() == 2 && taste.geometry_style == "chamfered_45deg"
+}

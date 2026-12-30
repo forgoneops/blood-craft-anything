@@ -96,6 +96,9 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
           <button class="ghost" id="btnAsar">ASAR</button>
           <button class="ghost" id="btnSqlite">SQLITE</button>
           <button class="ghost" id="btnJsScan">JS/IPC</button>
+          <button class="ghost" id="btnReaproof">REAPROOF</button>
+          <button class="ghost" id="btnTaste">TASTE</button>
+          <button class="ghost" id="btnGraph">GRAPH</button>
         </div>
         <div id="triageOut" class="mono muted" style="margin-top:12px"></div>
       </div>
@@ -149,6 +152,7 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
           <input id="cmpLeft" placeholder="original target path" style="flex:1">
           <input id="cmpRight" placeholder="rebuilt / v2 target path" style="flex:1">
           <button class="ghost" id="btnCompare">COMPARE</button>
+          <button class="ghost" id="btnOracle">ORACLE DIFF</button>
           <button class="primary" id="btnRebuildCheck">REBUILD CHECK</button>
         </div>
         <div id="cmpOut" class="mono muted" style="margin-top:12px"></div>
@@ -217,7 +221,7 @@ document.getElementById('btnTriage').onclick = async () => {
   const r = await callTool('core_target_open', { path: document.getElementById('triagePath').value.trim() });
   document.getElementById('triageOut').textContent = r.payload_json; refresh();
 };
-for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan']]) {
+for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnReaproof','reaproof_audit'],['btnTaste','extract_taste'],['btnGraph','binary_graph']]) {
   document.getElementById(btnId).onclick = async () => {
     const r = await callTool(toolId, { path: document.getElementById('triagePath').value.trim() });
     document.getElementById('triageOut').textContent = r.payload_json; refresh();
@@ -244,6 +248,10 @@ document.getElementById('btnBuildBlood').onclick = async () => {
 };
 document.getElementById('btnCompare').onclick = async () => {
   const r = await callTool('core_archives_compare', { left_path: document.getElementById('cmpLeft').value.trim(), right_path: document.getElementById('cmpRight').value.trim() });
+  document.getElementById('cmpOut').textContent = r.payload_json; refresh();
+};
+document.getElementById('btnOracle').onclick = async () => {
+  const r = await callTool('oracle_diff', { original_bin: document.getElementById('cmpLeft').value.trim(), rebuilt_bin: document.getElementById('cmpRight').value.trim(), args: [] });
   document.getElementById('cmpOut').textContent = r.payload_json; refresh();
 };
 document.getElementById('btnRebuildCheck').onclick = async () => {

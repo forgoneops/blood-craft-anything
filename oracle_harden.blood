@@ -1,0 +1,179 @@
+namespace blood_craft_anything.oracle_harden
+
+@derive(std.Json, Eq, Show)
+pub struct OracleRequest {
+    pub original_bin: str
+    pub rebuilt_bin: str
+    pub args: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct OracleReport {
+    pub matched: bool
+    pub orig_exit: i64
+    pub rebuilt_exit: i64
+    pub stdout_equal: bool
+    pub stderr_equal: bool
+    pub orig_ms: u64
+    pub rebuilt_ms: u64
+    pub orig_stdout_preview: str = ""
+    pub rebuilt_stdout_preview: str = ""
+    pub detail: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct HardenFinding {
+    pub severity: str
+    pub category: str
+    pub detail: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct HardenReport {
+    pub path: str
+    pub format: str
+    pub score: u64
+    pub grade: str
+    pub findings: Vec<HardenFinding> = []
+}
+
+priv fn exit_code_i64(st: std.sys.Exit) -> i64 {
+    match st {
+        .Code { code } => code.to_i64()
+        .Signal { number } => 0 - number.to_i64()
+        .Unknown => -1
+    }
+}
+
+priv fn preview_str(s: str, max_len: u64) -> str {
+    if s.len() <= max_len { return s.clone() }
+    let end = s.floor_char_boundary(max_len)
+    let v: view str = s[0..end]
+    v.to_owned()
+}
+
+/// External differential Oracle: executes both original and rebuilt binaries with identical args
+/// and compares exit codes, stdout, stderr, and latency directly (never trusts agent claims).
+pub fn run_oracle_diff(req: OracleRequest) -> OracleReport needs { std.sys.Process } {
+    let orig_cmd = std.sys.Command {
+        program: req.original_bin.clone(),
+        args: req.args.clone(),
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 10_000_000_000,
+    }
+    let reb_cmd = std.sys.Command {
+        program: req.rebuilt_bin.clone(),
+        args: req.args.clone(),
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 10_000_000_000,
+    }
+    let o_res = match (try std.sys.Process.run_status(orig_cmd)) {
+        .Ok(out) => out
+        .Err(_) => return OracleReport { matched: false, orig_exit: -1, rebuilt_exit: -1, stdout_equal: false, stderr_equal: false, orig_ms: 0, rebuilt_ms: 0, detail: "original_spawn_failed" }
+    }
+    let r_res = match (try std.sys.Process.run_status(reb_cmd)) {
+        .Ok(out) => out
+        .Err(_) => return OracleReport { matched: false, orig_exit: exit_code_i64(o_res.status), rebuilt_exit: -1, stdout_equal: false, stderr_equal: false, orig_ms: o_res.elapsed_ms, rebuilt_ms: 0, detail: "rebuilt_spawn_failed" }
+    }
+    let oe = exit_code_i64(o_res.status)
+    let re = exit_code_i64(r_res.status)
+    let so_eq = o_res.stdout == r_res.stdout
+    let se_eq = o_res.stderr == r_res.stderr
+    let matched = oe == re && so_eq && se_eq && !o_res.timed_out && !r_res.timed_out
+    OracleReport {
+        matched,
+        orig_exit: oe,
+        rebuilt_exit: re,
+        stdout_equal: so_eq,
+        stderr_equal: se_eq,
+        orig_ms: o_res.elapsed_ms,
+        rebuilt_ms: r_res.elapsed_ms,
+        orig_stdout_preview: preview_str(o_res.stdout.trim(), 240),
+        rebuilt_stdout_preview: preview_str(r_res.stdout.trim(), 240),
+        detail: if matched { "exact_behavioral_match" } else { "output_or_exit_mismatch" },
+    }
+}
+
+/// `reaproof`-inspired self-hardening audit for your own built binaries and bundles before shipping.
+/// Checks for leaked API keys, developer home paths, source maps, and unstripped ELF debug sections.
+pub fn reaproof_audit_bytes(path: str, data: [u8]) -> HardenReport {
+    let insp = blood_craft_anything.formats.inspect_bytes(data)
+    let strs = blood_craft_anything.formats.extract_strings(data, 5, 1000)
+    let findings: Vec<HardenFinding> = []
+    let penalty: u64 = 0
+
+    let secret_hits: u64 = 0
+    let dev_path_hits: u64 = 0
+    let sourcemap_hits: u64 = 0
+    for s in strs {
+        if s.tag == "secret_suspect" {
+            secret_hits += 1
+            if secret_hits <= 3 {
+                findings.push(HardenFinding { severity: "HIGH", category: "secret_leak", detail: "Possible secret string at offset ${s.offset}" })
+            }
+        }
+        if s.value.contains("/home/") || s.value.contains("/Users/") || s.value.contains("C:\\Users\\") {
+            dev_path_hits += 1
+            if dev_path_hits == 1 {
+                findings.push(HardenFinding { severity: "MEDIUM", category: "dev_path_leak", detail: "Developer home path embedded: ${preview_str(s.value, 64)}" })
+            }
+        }
+        if s.value.contains("sourceMappingURL=") || s.value.ends_with(".js.map") {
+            sourcemap_hits += 1
+            if sourcemap_hits == 1 {
+                findings.push(HardenFinding { severity: "MEDIUM", category: "sourcemap_leak", detail: "Source map reference found: ${preview_str(s.value, 64)}" })
+            }
+        }
+    }
+    if secret_hits > 0 { penalty += 45 }
+    if dev_path_hits > 0 { penalty += 15 }
+    if sourcemap_hits > 0 { penalty += 20 }
+
+    if insp.format is .Elf64 {
+        let elf = blood_craft_anything.native_re.parse_elf64_bytes(path, data)
+        let has_debug = false
+        for sec in elf.sections {
+            if sec.name == ".debug_info" || sec.name == ".debug_line" {
+                has_debug = true
+                break
+            }
+        }
+        if has_debug {
+            penalty += 15
+            findings.push(HardenFinding { severity: "LOW", category: "unstripped_debug", detail: "ELF64 contains DWARF .debug_* sections; consider stripping release builds" })
+        }
+    }
+    let score: u64 = if penalty >= 100 { 0 } else { 100 - penalty }
+    let grade = if score >= 90 { "A" } else if score >= 75 { "B" } else if score >= 55 { "C" } else { "F" }
+    HardenReport {
+        path: path.clone(),
+        format: insp.format_name,
+        score,
+        grade,
+        findings,
+    }
+}
+
+pub fn reaproof_audit_file(path: str) -> HardenReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    reaproof_audit_bytes(path, raw.view_of())
+}
+
+test "oracle_harden audits leaked secrets/paths/sourcemaps and runs differential oracle" {
+    let dirty = std.bytes.of_str("sk-live-secret12345\n/home/dev/project/main.ts\n//# sourceMappingURL=app.js.map\n")
+    let rep = reaproof_audit_bytes("/bundle.js", dirty.view_of())
+    assert rep.score <= 25 && rep.grade == "F" && rep.findings.len() == 3
+
+    let clean = std.bytes.of_str("CAESAR release build v1.0\n")
+    let rep2 = reaproof_audit_bytes("/clean.bin", clean.view_of())
+    assert rep2.score == 100 && rep2.grade == "A"
+
+    provide { std.sys.Process.Test } {
+        let or_rep = run_oracle_diff(OracleRequest { original_bin: "/bin/true", rebuilt_bin: "/bin/true", args: [] })
+        assert or_rep.matched
+    }
+}

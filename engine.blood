@@ -67,6 +67,11 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "core_archives_compare", toolset: "compare", description: "Compare two binaries/files for format, entropy, and string deltas (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "rebuild_check", toolset: "rebuild", description: "Compare rebuilt artifact against original target for parity & gaps (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "craft_build_blood", toolset: "blood_builder", description: "Scaffold, test, and compile a native Blood reconstruction from a studied target (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "oracle_diff", toolset: "oracle", description: "Run original and rebuilt binaries on identical args and diff exit code, stdout, stderr, and latency (requires Deep mode)", requires_deep: true, requires_consent: true },
+        ToolSpec { id: "reaproof_audit", toolset: "harden", description: "Audit your own built binary/bundle for leaked secrets, dev paths, source maps, and unstripped debug sections (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "har_attribute", toolset: "network", description: "Map HTTP URLs from a .har capture back to strings embedded inside a target binary (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "extract_taste", toolset: "design", description: "Extract design tokens (hex colors, CSS variables, fonts, geometry style) from HTML/CSS (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "binary_graph", toolset: "native", description: "Generate a Mermaid + JSON dependency & endpoint graph of a binary target (requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -88,6 +93,10 @@ pub fn init_engine(
         let _ = ts.insert("compare")
         let _ = ts.insert("rebuild")
         let _ = ts.insert("blood_builder")
+        let _ = ts.insert("oracle")
+        let _ = ts.insert("harden")
+        let _ = ts.insert("network")
+        let _ = ts.insert("design")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -109,6 +118,10 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("compare", "Two-target binary/archive fingerprint, entropy, and string diffing"),
         ("rebuild", "Original-vs-rebuilt parity scoring and missing feature detection"),
         ("blood_builder", "Study -> Build in Blood: generates, tests, and compiles a native Blood reconstruction project"),
+        ("oracle", "Differential execution oracle comparing original vs rebuilt stdout, stderr, exit code, and latency"),
+        ("harden", "reaproof self-hardening audit for leaked secrets, dev paths, source maps, and debug symbols"),
+        ("network", "HAR traffic-to-binary URL attribution (REA + mitmproxy workflow)"),
+        ("design", "extract-taste design language token extractor (colors, CSS vars, fonts, corner geometry)"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -139,7 +152,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -162,6 +175,9 @@ priv struct HexDumpArg { path: str = "", offset: u64 = 0, length: u64 = 256 }
 
 @derive(std.Json)
 priv struct ByteSearchArg { path: str = "", pattern: str = "", max_hits: u64 = 50 }
+
+@derive(std.Json)
+priv struct HarAttrArg { har_path: str = "", binary_path: str = "" }
 
 @derive(std.Json)
 priv struct FeatureFindArg { path: str = "", query: str = "", offset: u64 = 0, limit: u64 = 25 }
@@ -605,6 +621,90 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: res.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(res) }
+        }
+        "oracle_diff" => {
+            let arg = std.json.decode<blood_craft_anything.oracle_harden.OracleRequest>(args_json) catch {
+                std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {original_bin, rebuilt_bin, args}")
+            }
+            let b1 = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.original_bin)
+            if !b1.allowed { return fail_result(tid, b1.code, b1.reason) }
+            let b2 = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.rebuilt_bin)
+            if !b2.allowed { return fail_result(tid, b2.code, b2.reason) }
+            let rep = blood_craft_anything.oracle_harden.run_oracle_diff(arg)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "oracle_diff matched=${rep.matched} (orig exit=${rep.orig_exit} ${rep.orig_ms}ms vs rebuilt exit=${rep.rebuilt_exit} ${rep.rebuilt_ms}ms)",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.matched, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "reaproof_audit" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.oracle_harden.reaproof_audit_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed auditing '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "reaproof grade=${rep.grade} (${rep.score}/100, ${rep.findings.len()} findings)",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "har_attribute" => {
+            let arg = std.json.decode<HarAttrArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {har_path, binary_path}") }
+            let b1 = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.har_path)
+            if !b1.allowed { return fail_result(tid, b1.code, b1.reason) }
+            let b2 = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.binary_path)
+            if !b2.allowed { return fail_result(tid, b2.code, b2.reason) }
+            let rep = blood_craft_anything.har_taste.attribute_har_files(arg.har_path, arg.binary_path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed HAR attribution")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "har_attribute: ${rep.attributed_count}/${rep.total_urls} URLs matched in binary",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "extract_taste" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.har_taste.extract_taste_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "extract_taste: ${rep.colors.len()} colors, ${rep.css_vars.len()} CSS vars, style=${rep.geometry_style}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "binary_graph" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.har_taste.build_binary_graph(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed building binary graph")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "binary_graph: ${rep.node_count} nodes, ${rep.edges.len()} edges",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }
