@@ -1,0 +1,195 @@
+namespace blood_craft_anything.arm64_lifter
+
+@derive(std.Json, Eq, Show)
+pub struct Arm64Insn {
+    pub offset: u64
+    pub raw_word: u64
+    pub mnemonic: str
+    pub operands: str
+    pub pseudo: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Arm64PseudoCReport {
+    pub path: str
+    pub arch: str
+    pub start_offset: u64
+    pub decoded_bytes: u64
+    pub insn_count: u64
+    pub basic_block_count: u64
+    pub instructions: Vec<Arm64Insn> = []
+    pub pseudo_c: str = ""
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn sign_extend(val: u64, bits: u64) -> i64 {
+    let sign_bit = 1u64 << (bits - 1)
+    if (val & sign_bit) != 0 {
+        let full = 1u64 << bits
+        val.to_i64() - full.to_i64()
+    } else {
+        val.to_i64()
+    }
+}
+
+priv fn xreg(id: u64) -> str {
+    let r = id & 31
+    if r == 31 { "sp" } else if r == 29 { "fp" } else if r == 30 { "lr" } else { "x${r}" }
+}
+
+priv fn wreg(id: u64) -> str {
+    let r = id & 31
+    if r == 31 { "wzr" } else { "w${r}" }
+}
+
+/// Pure-Blood ARM64 (AArch64) 32-bit fixed-width instruction decoder & Pseudo-C lifter (zero external disassembler).
+pub fn lift_arm64_bytes(path: str, data: [u8], start_off: u64, max_insns: u64) -> Arm64PseudoCReport {
+    let start = if start_off >= data.len() { 0 } else { (start_off / 4) * 4 }
+    let cap = if max_insns == 0 { 64 } else if max_insns > 256 { 256 } else { max_insns }
+    let insns: Vec<Arm64Insn> = []
+    let blocks: u64 = 1
+    let pos = start
+
+    while pos + 4 <= data.len() && insns.len() < cap {
+        let w = u32_le(data, pos)
+        if w == 0xd503201f {
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "nop", operands: "", pseudo: "// nop" })
+            pos += 4
+            continue
+        }
+        if w == 0xd65f03c0 {
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "ret", operands: "x30", pseudo: "return x0;" })
+            pos += 4
+            break
+        }
+        if w == 0xd4000001 {
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "svc", operands: "#0", pseudo: "x0 = aarch64_syscall(x8, x0, x1, x2);" })
+            pos += 4
+            continue
+        }
+        if w == 0x910003fd {
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "mov", operands: "fp, sp", pseudo: "fp = sp;" })
+            pos += 4
+            continue
+        }
+        // stp x29, x30, [sp, #imm]! (pre-indexed frame setup)
+        if (w & 0xffc07fff) == 0xa9807bfd {
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "stp", operands: "fp, lr, [sp, #-N]!", pseudo: "frame_enter_arm64();" })
+            pos += 4
+            continue
+        }
+        // ldp x29, x30, [sp], #imm (post-indexed frame teardown)
+        if (w & 0xffc07fff) == 0xa8c07bfd {
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "ldp", operands: "fp, lr, [sp], #N", pseudo: "frame_leave_arm64();" })
+            pos += 4
+            continue
+        }
+        // bl <imm26>
+        if (w & 0xfc000000) == 0x94000000 {
+            let off26 = sign_extend(w & 0x03ffffff, 26) * 4
+            let tgt = pos.to_i64() + off26
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "bl", operands: "0x${tgt}", pseudo: "x0 = fn_0x${tgt}(x0, x1, x2);" })
+            pos += 4
+            continue
+        }
+        // b <imm26>
+        if (w & 0xfc000000) == 0x14000000 {
+            let off26 = sign_extend(w & 0x03ffffff, 26) * 4
+            let tgt = pos.to_i64() + off26
+            blocks += 1
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "b", operands: "0x${tgt}", pseudo: "goto L_0x${tgt};" })
+            pos += 4
+            continue
+        }
+        // cbz / cbnz (64-bit: 0xb4 / 0xb5, 32-bit: 0x34 / 0x35)
+        let top8 = (w >> 24) & 0xff
+        if top8 == 0xb4 || top8 == 0xb5 || top8 == 0x34 || top8 == 0x35 {
+            let rt = if top8 >= 0xb4 { xreg(w & 31) } else { wreg(w & 31) }
+            let imm19 = sign_extend((w >> 5) & 0x7ffff, 19) * 4
+            let tgt = pos.to_i64() + imm19
+            let is_nz = top8 == 0xb5 || top8 == 0x35
+            let mn = if is_nz { "cbnz" } else { "cbz" }
+            let op = if is_nz { "!=" } else { "==" }
+            blocks += 1
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: mn, operands: "${rt}, 0x${tgt}", pseudo: "if (${rt} ${op} 0) goto L_0x${tgt};" })
+            pos += 4
+            continue
+        }
+        // movz xD/wD, #imm16 (0xd2800000 / 0x52800000)
+        if (w & 0xff800000) == 0xd2800000 || (w & 0xff800000) == 0x52800000 {
+            let is64 = (w & 0x80000000) != 0
+            let rd = if is64 { xreg(w & 31) } else { wreg(w & 31) }
+            let imm16 = (w >> 5) & 0xffff
+            let hw = ((w >> 21) & 3) * 16
+            let val = imm16 << hw
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "movz", operands: "${rd}, #${val}", pseudo: "${rd} = ${val};" })
+            pos += 4
+            continue
+        }
+        // sub/add sp, sp, #imm12 (0xd10003ff / 0x910003ff mask 0xffc003ff)
+        if (w & 0xffc003ff) == 0xd10003ff || (w & 0xffc003ff) == 0x910003ff {
+            let imm12 = (w >> 10) & 0xfff
+            let is_sub = (w & 0x40000000) != 0
+            let mn = if is_sub { "sub" } else { "add" }
+            let op = if is_sub { "-=" } else { "+=" }
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: mn, operands: "sp, sp, #${imm12}", pseudo: "sp ${op} ${imm12};" })
+            pos += 4
+            continue
+        }
+        // adrp xD, #page
+        if (w & 0x9f000000) == 0x90000000 {
+            let rd = xreg(w & 31)
+            insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: "adrp", operands: "${rd}, #page", pseudo: "${rd} = page_base(pc);" })
+            pos += 4
+            continue
+        }
+        insns.push(Arm64Insn { offset: pos, raw_word: w, mnemonic: ".word", operands: "0x${w}", pseudo: "/* insn 0x${w} */" })
+        pos += 4
+    }
+
+    let c_out = std.bytes.Bytes.new()
+    c_out.push_str("int64_t arm64_fn_${start}(int64_t x0, int64_t x1, int64_t x2) {\n")
+    for ins in insns {
+        c_out.push_str("    ${ins.pseudo}\n")
+    }
+    c_out.push_str("}\n")
+
+    Arm64PseudoCReport {
+        path: path.clone(),
+        arch: "aarch64",
+        start_offset: start,
+        decoded_bytes: pos - start,
+        insn_count: insns.len(),
+        basic_block_count: blocks,
+        instructions: insns,
+        pseudo_c: c_out.to_str() ?? "",
+    }
+}
+
+pub fn lift_arm64_file(path: str, start_off: u64, max_insns: u64) -> Arm64PseudoCReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    lift_arm64_bytes(path, raw.view_of(), start_off, max_insns)
+}
+
+test "arm64_lifter decodes AArch64 prologue, movz, svc, ldp, and ret into Pseudo-C" {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(0xa9bf7bfd) // stp fp, lr, [sp, #-16]!
+    b.push_u32_le(0x910003fd) // mov fp, sp
+    b.push_u32_le(0xd2800ba8) // movz x8, #93 (exit)
+    b.push_u32_le(0xd4000001) // svc #0
+    b.push_u32_le(0xa8c17bfd) // ldp fp, lr, [sp], #16
+    b.push_u32_le(0xd65f03c0) // ret
+    let rep = lift_arm64_bytes("/exit_arm64.bin", b.view_of(), 0, 32)
+    assert rep.insn_count == 6
+    assert rep.pseudo_c.contains("frame_enter_arm64();")
+    assert rep.pseudo_c.contains("x8 = 93;")
+    assert rep.pseudo_c.contains("aarch64_syscall")
+    assert rep.pseudo_c.contains("return x0;")
+}

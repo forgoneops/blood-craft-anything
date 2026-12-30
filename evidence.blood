@@ -415,7 +415,7 @@ pub fn render_report_sarif(state: InvestigationState) -> str {
         tool: SarifTool {
             driver: SarifDriver {
                 name: "Blood Craft Anything",
-                version: "3.0.0",
+                version: "3.2.0",
                 informationUri: "https://github.com/forgoneops/blood-craft-anything",
             },
         },

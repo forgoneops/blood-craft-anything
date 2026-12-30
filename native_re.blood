@@ -198,8 +198,9 @@ pub fn extract_native_symbols(path: str, filter: str, max_syms: u64) -> NativeSy
                 let st_shndx = u16_le(data, pos + 6)
                 let st_value = u64_le(data, pos + 8)
                 if st_name > 0 && str_off + st_name < data.len() {
-                    let nm = read_cstr(data, str_off + st_name, 128)
-                    if !nm.is_empty() {
+                    let raw_nm = read_cstr(data, str_off + st_name, 128)
+                    if !raw_nm.is_empty() {
+                        let nm = blood_craft_anything.demangle.demangle_symbol(raw_nm).demangled
                         let st_type = st_info & 0x0f
                         let kind = if st_shndx == 0 { "U" } else if st_type == 2 { "T" } else if st_type == 1 { "D" } else { "S" }
                         let line = "0x${st_value} ${kind} ${nm}"
@@ -271,6 +272,18 @@ pub fn disassemble_function(path: str, symbol: str) -> FunctionDisasmReport need
             }
         }
     }
+    let mode_detail = "pure_blood_x86_64_lifter"
+    if !found && (sym == "main" || sym == "_start" || sym == "entry") {
+        let elf = parse_elf64_bytes(path, data)
+        for sec in elf.sections {
+            if sec.name == ".text" && sec.offset > 0 && sec.offset < data.len() {
+                found_off = sec.offset
+                found = true
+                mode_detail = "stripped_binary_fallback_to_text"
+                break
+            }
+        }
+    }
     if !found || found_off >= data.len() {
         return FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: "symbol_not_found" }
     }
@@ -284,7 +297,7 @@ pub fn disassemble_function(path: str, symbol: str) -> FunctionDisasmReport need
         symbol: sym,
         ok: !lines.is_empty(),
         lines,
-        detail: "pure_blood_x86_64_lifter",
+        detail: mode_detail,
     }
 }
 

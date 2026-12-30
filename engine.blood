@@ -107,6 +107,13 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "web_blood_markdown", toolset: "web_browser", description: "Clean-Room safe live website Markdown capture via Blood Browser (zero Chromium)" },
         ToolSpec { id: "web_blood_html", toolset: "web_browser", description: "Post-JS rendered HTML + endpoint & design-token capture via Blood Browser (zero Chromium, requires Deep mode)", requires_deep: true },
         ToolSpec { id: "web_blood_screenshot", toolset: "web_browser", description: "Capture live website PNG screenshot via Blood Browser (20ms, zero Chromium, requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_arm64_pseudo_c", toolset: "decompile", description: "Pure-Blood ARM64 (AArch64) 32-bit instruction decoder & Pseudo-C lifter (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_demangle", toolset: "decompile", description: "Pure-Blood Itanium C++ (_Z/_ZN) and Rust symbol demangler (zero c++filt/nm required)" },
+        ToolSpec { id: "core_full_audit", toolset: "harden", description: "Single-pass unified security & architecture audit: triage + heatmap + checksec + RWX/RPATH + YARA + CWE + reaproof + SBOM (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "doc_pdf_inspect", toolset: "formats", description: "First-party pure-Blood PDF page counter & text extractor (zero poppler/pdftotext, requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "binary_graph_svg", toolset: "native", description: "First-party pure-Blood Mermaid-to-SVG & terminal ASCII binary dependency graph renderer (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "regex_binary_scan", toolset: "intel", description: "First-party pure-Blood non-backtracking DFA regex scanner over binary strings (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "web_jwt_inspect", toolset: "js", description: "First-party pure-Blood RFC 7519 JWT protected header inspector (alg, typ, kid)" },
     ]
 }
 
@@ -231,6 +238,15 @@ priv struct WebUrlArg { url: str = "", path: str = "" }
 
 @derive(std.Json)
 priv struct WebShotArg { url: str = "", out_path: str = "" }
+
+@derive(std.Json)
+priv struct DemangleArg { symbol: str = "" }
+
+@derive(std.Json)
+priv struct RegexArg { path: str = "", pattern: str = "", max_hits: u64 = 60 }
+
+@derive(std.Json)
+priv struct JwtArg { token: str = "" }
 
 @derive(std.Json)
 priv struct ToolsetArg { name: str = "" }
@@ -1278,6 +1294,89 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_arm64_pseudo_c" => {
+            let arg = std.json.decode<PseudoCArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, offset, max_insns}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.arm64_lifter.lift_arm64_file(arg.path, arg.offset, arg.max_insns) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed ARM64 lift on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "arm64_pseudo_c @0x${rep.start_offset}: ${rep.insn_count} insns, ${rep.basic_block_count} blocks",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_demangle" => {
+            let arg = std.json.decode<DemangleArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {symbol}") }
+            let rep = blood_craft_anything.demangle.demangle_symbol(arg.symbol)
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "core_full_audit" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.full_audit.run_full_audit(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed full audit on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "full_audit grade=${rep.overall_grade} (${rep.overall_score}/100): checksec=${rep.checksec_grade}, yara=${rep.yara_match_count}, risk=${rep.attack_risk_level}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "doc_pdf_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.blood_std_power.inspect_pdf_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed PDF inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "pdf_inspect: ${rep.page_count} pages, ${rep.text_bytes}B extracted text",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "binary_graph_svg" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.blood_std_power.render_binary_graph_svg(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed Mermaid SVG render on '${arg.path}'")
+            }
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "regex_binary_scan" => {
+            let arg = std.json.decode<RegexArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, pattern}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.blood_std_power.regex_scan_file(arg.path, arg.pattern, arg.max_hits) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed regex scan on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "regex_scan '${rep.pattern}': ${rep.match_count} hits",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "web_jwt_inspect" => {
+            let arg = std.json.decode<JwtArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {token}") }
+            let rep = blood_craft_anything.blood_std_power.inspect_jwt_token(arg.token)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

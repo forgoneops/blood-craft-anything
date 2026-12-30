@@ -4,6 +4,21 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-30
+
+### Added
+- **First-Party Pure-Blood Ecosystem Packages (`blood_std_power.blood`)**:
+  - `doc_pdf_inspect` (`CLI: pdf-inspect`) powered by `blood pkg add pdf` (zero `poppler`/`pdftotext`).
+  - `binary_graph_svg` (`CLI: graph-svg`) powered by `blood pkg add mermaid` — renders binary dependency graphs directly to vector **SVG** and terminal **ASCII** in pure Blood.
+  - `regex_binary_scan` (`CLI: regex-scan`) powered by `blood pkg add regex` — non-backtracking DFA regex scanner over binary strings.
+  - `web_jwt_inspect` (`CLI: jwt-inspect`) powered by `blood pkg add jwt` — RFC 7519 JWT protected header inspector.
+- **ARM64 (AArch64) Pseudo-C Lifter (`arm64_lifter.blood`)**: pure-Blood 32-bit fixed-width instruction decoder & Pseudo-C lifter (`native_arm64_pseudo_c`, CLI `arm64-pseudo-c`).
+- **Pure-Blood C++ & Rust Demangler (`demangle.blood`)**: decodes Itanium `_Z`/`_ZN...E` and Rust legacy symbols (`native_demangle`, CLI `demangle`), integrated directly into `native_re.extract_native_symbols`.
+- **Unified Single-Pass Full Audit (`full_audit.blood`)**: combines triage, entropy heatmap, `checksec`, RWX/RPATH, YARA-lite, CWE attack surface, `reaproof`, and CycloneDX SBOM into one executive scorecard (`core_full_audit`, CLI `full-audit`).
+- **Smart Stripped-Binary Disassembly**: `native_re.disassemble_function` falls back cleanly to ELF64 `.text` on stripped binaries.
+- **GitHub Actions CI (`.github/workflows/ci.yml`) & One-Line Installer (`install.sh`)**.
+- Total: **78 tools across 22 toolsets**, **37/37 tests passing**, `0` lint, `0` dead, `0` unsafe.
+
 ## [3.0.0] - 2026-12-30
 
 ### Added

@@ -225,7 +225,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
   <aside class="sidebar" aria-label="Workbench navigation">
     <div class="brand">
       <div class="mark" aria-hidden="true">BC</div>
-      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v3.0</span></div>
+      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v3.2</span></div>
     </div>
     <button class="cmd-trigger" id="btnOpenPalette" type="button" aria-label="Open Command Palette">
       <span>Command Palette…</span><span class="kbd">⌘K</span>
@@ -257,14 +257,14 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
       <div class="stat"><div class="stat-k">Targets</div><div class="stat-v" id="statTargets">0</div></div>
       <div class="stat"><div class="stat-k">Evidence</div><div class="stat-v" id="statEvidence">0</div></div>
       <div class="stat"><div class="stat-k">Cited Findings</div><div class="stat-v" id="statFindings">0</div></div>
-      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">71</div></div>
+      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">78</div></div>
     </div>
 
     <section class="pane active" id="pane-study">
       <div class="card">
         <div class="card-head">
           <h2>Format-Aware Target Inspection</h2>
-          <span class="muted mono">71 tools · 22 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
+          <span class="muted mono">78 tools · 22 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
         </div>
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary, .apk, .gguf, .pcap, .asar, or firmware" style="flex:1" aria-label="Target file path">
@@ -281,7 +281,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
         <div id="visualStrip" style="display:none;margin-top:12px;padding:12px 14px;background:var(--recessed);border:1px solid var(--rim);clip-path:var(--cut-sm)"></div>
         <div class="output-shell">
           <div class="output-bar">
-            <span id="triageStatus">READY · Press ⌘K to search any of the 71 tools</span>
+            <span id="triageStatus">READY · Press ⌘K to search any of the 78 tools</span>
             <button class="ghost" id="btnCopyOut" type="button" style="min-height:26px;padding:3px 9px;font-size:10px">COPY JSON</button>
           </div>
           <pre id="triageOut" class="mono output-body">No inspection run yet.</pre>
@@ -379,11 +379,11 @@ const CATEGORIES = {
   native: [
     ['ELF64', 'native_elf_sections'], ['PE32+', 'native_pe_sections'], ['MACH-O', 'native_macho_inspect'],
     ['X86_64', 'native_x86_prologues'], ['ARM64', 'native_arm64_prologues'], ['SYMBOLS', 'native_symbols'],
-    ['HEXDUMP', 'native_hex_dump'], ['GRAPH', 'binary_graph'], ['HEATMAP', 'entropy_heatmap']
+    ['HEXDUMP', 'native_hex_dump'], ['GRAPH', 'binary_graph'], ['GRAPH SVG', 'binary_graph_svg'], ['HEATMAP', 'entropy_heatmap']
   ],
   decompile: [
-    ['PSEUDO-C', 'native_pseudo_c'], ['STRING XREFS', 'native_string_xrefs'],
-    ['BATCH AUDIT', 'workspace_batch_audit']
+    ['X86 PSEUDO-C', 'native_pseudo_c'], ['ARM64 PSEUDO-C', 'native_arm64_pseudo_c'],
+    ['STRING XREFS', 'native_string_xrefs'], ['BATCH AUDIT', 'workspace_batch_audit']
   ],
   managed: [
     ['RUNTIME', 'runtime_fingerprint'], ['AI MODEL', 'ai_model_inspect'], ['GAME ARC', 'game_archive_inspect'],
@@ -394,12 +394,12 @@ const CATEGORIES = {
     ['ZIP/APK', 'archive_zip_list'], ['TAR/CPIO', 'archive_tar_cpio'], ['ASAR', 'archive_asar_show'],
     ['SQLITE PURE', 'sqlite_pure_schema'], ['JS/IPC', 'js_bundle_scan'], ['SOURCEMAP', 'sourcemap_inspect'],
     ['PCAP', 'network_pcap_inspect'], ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste'],
-    ['WEB MD', 'web_blood_markdown'], ['WEB HTML', 'web_blood_html']
+    ['WEB MD', 'web_blood_markdown'], ['WEB HTML', 'web_blood_html'], ['PDF', 'doc_pdf_inspect']
   ],
   security: [
-    ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'], ['ELF RWX/RPATH', 'elf_rwx_rpath_audit'],
-    ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'], ['REAPROOF', 'reaproof_audit'],
-    ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract']
+    ['FULL AUDIT', 'core_full_audit'], ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'],
+    ['ELF RWX/RPATH', 'elf_rwx_rpath_audit'], ['YARA', 'yara_rule_scan'], ['SBOM', 'sbom_cyclonedx'],
+    ['REAPROOF', 'reaproof_audit'], ['CERTS', 'cert_inspect'], ['IOCs', 'ioc_extract']
   ]
 };
 let deepMode = false;
@@ -457,7 +457,7 @@ function renderVisualStrip(toolId, payloadStr) {
       bars.appendChild(b);
     }
     strip.append(title, bars);
-  } else if (toolId === 'native_pseudo_c' && data && data.pseudo_c) {
+  } else if ((toolId === 'native_pseudo_c' || toolId === 'native_arm64_pseudo_c') && data && data.pseudo_c) {
     strip.style.display = 'block';
     const pre = document.createElement('pre');
     pre.className = 'mono';
