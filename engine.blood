@@ -67,6 +67,7 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "core_archives_compare", toolset: "compare", description: "Compare two binaries/files for format, entropy, and string deltas (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "rebuild_check", toolset: "rebuild", description: "Compare rebuilt artifact against original target for parity & gaps (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "craft_build_blood", toolset: "blood_builder", description: "Scaffold, test, and compile a native Blood reconstruction from a studied target (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "craft_anything", toolset: "blood_builder", description: "Master standalone engine: study any target (binary, DB, JS, or live URL via Blood Browser), synthesize a 6-file multi-module Blood app, verify check/lint/test/build + checksec + reaproof (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "oracle_diff", toolset: "oracle", description: "Run original and rebuilt binaries on identical args and diff exit code, stdout, stderr, and latency (requires Deep mode)", requires_deep: true, requires_consent: true },
         ToolSpec { id: "reaproof_audit", toolset: "harden", description: "Audit your own built binary/bundle for leaked secrets, dev paths, source maps, and unstripped debug sections (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "har_attribute", toolset: "network", description: "Map HTTP URLs from a .har capture back to strings embedded inside a target binary (requires Deep mode)", requires_deep: true },
@@ -119,6 +120,23 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "archive_ar_list", toolset: "archives", description: "First-party pure-Blood binfmt Unix static library (.a) archive member inspector (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "wire_protobuf_decode", toolset: "wire", description: "Pure-Blood schemaless Protobuf wire-format decoder for gRPC/mobile/IPC payloads (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "git_dotgit_forensics", toolset: "intel", description: "Pure-Blood .git/HEAD, config remotes (leaked token detection), and branch refs forensic inspector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "wire_cbor_decode", toolset: "wire", description: "First-party pure-Blood CBOR decoder for WebAuthn/FIDO2/IoT payloads (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "wire_msgpack_decode", toolset: "wire", description: "First-party pure-Blood MessagePack decoder for RPC/Electron/game payloads (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "deobf_xor_bruteforce", toolset: "deobfuscate", description: "Pure-Blood single-byte XOR brute-forcer (0x01..0xFF) uncovering obfuscated URLs, secrets, and commands (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "deobf_base64_harvest", toolset: "deobfuscate", description: "Pure-Blood embedded Base64 payload harvester and decoder (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "config_audit_manifest", toolset: "harden", description: "First-party TOML/YAML/Docker/K8s/.env manifest security auditor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "hash_multi_digest", toolset: "crypto", description: "Pure-Blood FIPS 180-4 SHA-256 + IEEE CRC32 + FNV-1a multi-hasher (zero OpenSSL/sha256sum, requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "binary_imphash", toolset: "crypto", description: "Deterministic ELF64/PE Import Fingerprint Hash (Imphash) for binary/malware clustering (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "x86_isa_audit", toolset: "native", description: "First-party binfmt x86_64 CPU ISA audit (baseline x86-64 vs AVX/VEX/BMI/FMA) (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "tls_pinning_scan", toolset: "crypto", description: "Scan binaries & JS for TLS certificate pinning and insecure TLS verification bypasses (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "android_apk_permissions", toolset: "mobile", description: "Pure-Blood Android APK/AXML (UTF-8 + UTF-16) dangerous permissions & cleartext traffic auditor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "apple_macho_entitlements", toolset: "apple", description: "Pure-Blood Apple Mach-O XML plist code-signing entitlements security auditor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "swift_demangle_scan", toolset: "apple", description: "Scan Mach-O & ELF binaries for Swift mangled symbols ($$s / _$$s) (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "api_surface_discover", toolset: "js", description: "Discover REST /api/ routes, GraphQL queries, WebSocket wss:// URLs, and S3/GCS/Azure/R2 cloud buckets (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "web_blood_links", toolset: "web_browser", description: "Extract all post-JS rendered links from a live URL via Blood Browser (zero Chromium)" },
+        ToolSpec { id: "web_blood_metadata", toolset: "web_browser", description: "Extract live page metadata & OpenGraph tags via Blood Browser (zero Chromium)" },
+        ToolSpec { id: "binary_strings_stats", toolset: "formats", description: "Classify binary strings into CLI flags, env vars, URLs, paths, and secret suspects (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "core_sarif_export_file", toolset: "harden", description: "One-shot CI SARIF 2.1.0 generator combining YARA-lite and CWE attack-surface findings for a target (requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -154,6 +172,9 @@ pub fn init_engine(
         let _ = ts.insert("batch")
         let _ = ts.insert("web_browser")
         let _ = ts.insert("wire")
+        let _ = ts.insert("deobfuscate")
+        let _ = ts.insert("crypto")
+        let _ = ts.insert("apple")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -188,7 +209,10 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("decompile", "Pure-Blood x86_64 instruction decoder, Pseudo-C lifter, and RIP-relative string XREF resolver"),
         ("batch", "Multi-target workspace security & format matrix auditor"),
         ("web_browser", "Live website Markdown, post-JS HTML, design tokens, and PNG screenshot capture powered by Blood Browser (zero Chromium)"),
-        ("wire", "Pure-Blood schemaless binary wire-protocol decoder (Protobuf)"),
+        ("wire", "Pure-Blood schemaless binary wire-protocol decoders (Protobuf, CBOR, MessagePack)"),
+        ("deobfuscate", "Pure-Blood XOR brute-force and embedded Base64 payload deobfuscators"),
+        ("crypto", "Pure-Blood FIPS 180-4 SHA-256, CRC32, Imphash, and TLS pinning security audits"),
+        ("apple", "Pure-Blood Apple Mach-O entitlements & Swift symbol analyzers"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -219,7 +243,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain" || n == "decompile" || n == "batch" || n == "web_browser" || n == "wire"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines" || n == "supply_chain" || n == "decompile" || n == "batch" || n == "web_browser" || n == "wire" || n == "deobfuscate" || n == "crypto" || n == "apple"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -711,6 +735,26 @@ pub fn dispatch(
                 kind: .Derived,
                 source_tool: tid.clone(),
                 summary: "craft_build_blood '${res.project_name}' ok=${res.ok} (check=${res.check_ok} test=${res.test_ok} build=${res.build_ok})",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: res.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(res) }
+        }
+        "craft_anything" => {
+            let arg = std.json.decode<blood_craft_anything.craft_synth.CraftAnythingRequest>(args_json) catch {
+                std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {target, out_dir, project_name}")
+            }
+            if !blood_craft_anything.blood_browser.is_valid_http_url(arg.target) {
+                let b1 = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.target)
+                if !b1.allowed { return fail_result(tid, b1.code, b1.reason) }
+            }
+            let b2 = blood_craft_anything.clean_room.check_path_boundary(state.policy.write_root, arg.out_dir)
+            if !b2.allowed { return fail_result(tid, b2.code, b2.reason) }
+            let res = blood_craft_anything.craft_synth.craft_anything_in_blood(arg, state.investigation)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "craft_anything '${res.project_name}' (${res.blueprint_kind}) ok=${res.ok} checksec=${res.checksec_grade} reaproof=${res.reaproof_grade}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
@@ -1462,6 +1506,123 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: rep.has_dotgit, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "wire_cbor_decode" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.wire_codecs_pro.inspect_cbor_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed CBOR decode") }
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "wire_msgpack_decode" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.wire_codecs_pro.inspect_msgpack_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed MessagePack decode") }
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "deobf_xor_bruteforce" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.wire_codecs_pro.xor_bruteforce_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed XOR scan") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "deobf_base64_harvest" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.wire_codecs_pro.harvest_base64_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed Base64 harvest") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "config_audit_manifest" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.wire_codecs_pro.audit_config_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed config audit") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "hash_multi_digest" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.crypto_forensics.hash_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed hashing") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "binary_imphash" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.crypto_forensics.compute_imphash_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed imphash") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "x86_isa_audit" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.crypto_forensics.audit_x86_isa_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed ISA audit") }
+            ToolCallResult { ok: rep.is_elf64, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "tls_pinning_scan" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.crypto_forensics.scan_tls_pinning_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed TLS scan") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "android_apk_permissions" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.mobile_apple_pro.inspect_android_permissions_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed APK permissions scan") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "apple_macho_entitlements" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.mobile_apple_pro.inspect_apple_entitlements_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed entitlements scan") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "swift_demangle_scan" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.mobile_apple_pro.scan_swift_symbols_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed Swift scan") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "api_surface_discover" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.web_api_pro.discover_api_surface_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed API discovery") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "web_blood_links" => {
+            let arg = std.json.decode<WebUrlArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {url}") }
+            let u = if !arg.url.trim().is_empty() { arg.url.trim() } else { arg.path.trim() }
+            let rep = blood_craft_anything.web_api_pro.web_blood_links(u)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "web_blood_metadata" => {
+            let arg = std.json.decode<WebUrlArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {url}") }
+            let u = if !arg.url.trim().is_empty() { arg.url.trim() } else { arg.path.trim() }
+            let rep = blood_craft_anything.web_api_pro.web_blood_metadata(u)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "binary_strings_stats" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.sarif_audit.strings_stats_file(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed string stats") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "core_sarif_export_file" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let sarif = blood_craft_anything.sarif_audit.generate_target_sarif(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed SARIF export") }
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: sarif }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

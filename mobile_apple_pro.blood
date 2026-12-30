@@ -1,0 +1,125 @@
+namespace blood_craft_anything.mobile_apple_pro
+
+@derive(std.Json, Eq, Show)
+pub struct AndroidPermsReport {
+    pub path: str
+    pub permission_count: u64
+    pub dangerous_permissions: Vec<str> = []
+    pub all_permissions: Vec<str> = []
+    pub flags: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct AppleEntitlementsReport {
+    pub path: str
+    pub has_entitlements: bool
+    pub dangerous_entitlements: Vec<str> = []
+    pub plist_preview: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SwiftSymbolsReport {
+    pub path: str
+    pub count: u64
+    pub symbols: Vec<str> = []
+}
+
+/// Scans Android APK / binary AXML (`AndroidManifest.xml`) using both UTF-8 and first-party `binfmt.find_utf16_strings`.
+pub fn inspect_android_permissions_bytes(path: str, data: [u8]) -> AndroidPermsReport {
+    let all: Vec<str> = []
+    let danger: Vec<str> = []
+    let flags: Vec<str> = []
+    let danger_list: Vec<str> = [
+        "READ_SMS", "SEND_SMS", "CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION",
+        "SYSTEM_ALERT_WINDOW", "REQUEST_INSTALL_PACKAGES", "READ_CONTACTS", "WRITE_EXTERNAL_STORAGE",
+    ]
+    let u8s = blood_craft_anything.formats.extract_strings(data, 8, 500)
+    let u16s = binfmt.find_utf16_strings(data, 8)
+
+    let pool: Vec<str> = []
+    for s in u8s { pool.push(s.value.clone()) }
+    for s in u16s { if pool.len() < 900 { pool.push(s.text.clone()) } }
+
+    for txt in pool {
+        if txt.contains("android.permission.") && !all.contains(txt) && all.len() < 60 {
+            all.push(txt.clone())
+            for d in danger_list {
+                if txt.contains(d) && !danger.contains(txt) { danger.push(txt.clone()) }
+            }
+        }
+        if txt.contains("usesCleartextTraffic") && !flags.contains("usesCleartextTraffic") {
+            flags.push("usesCleartextTraffic")
+        }
+        if txt.contains("debuggable") && !flags.contains("android:debuggable") {
+            flags.push("android:debuggable")
+        }
+    }
+    AndroidPermsReport {
+        path: path.clone(),
+        permission_count: all.len(),
+        dangerous_permissions: danger,
+        all_permissions: all,
+        flags,
+    }
+}
+
+pub fn inspect_android_permissions_file(path: str) -> AndroidPermsReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    inspect_android_permissions_bytes(path, raw.view_of())
+}
+
+/// Extracts embedded Apple Mach-O XML `<plist>` code-signing entitlements and flags high-risk entitlements.
+pub fn inspect_apple_entitlements_bytes(path: str, data: [u8]) -> AppleEntitlementsReport {
+    let strs = blood_craft_anything.formats.extract_strings(data, 10, 800)
+    let found_plist = ""
+    let danger: Vec<str> = []
+    let risky: Vec<str> = [
+        "com.apple.security.get-task-allow",
+        "com.apple.security.cs.disable-library-validation",
+        "com.apple.security.cs.allow-unsigned-executable-memory",
+        "com.apple.security.cs.allow-dyld-environment-variables",
+        "com.apple.security.cs.allow-jit",
+    ]
+    for s in strs {
+        if s.value.contains("<plist") && found_plist.is_empty() {
+            found_plist = s.value.clone()
+        }
+        for r in risky {
+            if s.value.contains(r) && !danger.contains(r) { danger.push(r.clone()) }
+        }
+    }
+    AppleEntitlementsReport {
+        path: path.clone(),
+        has_entitlements: !found_plist.is_empty() || !danger.is_empty(),
+        dangerous_entitlements: danger,
+        plist_preview: found_plist,
+    }
+}
+
+pub fn inspect_apple_entitlements_file(path: str) -> AppleEntitlementsReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    inspect_apple_entitlements_bytes(path, raw.view_of())
+}
+
+/// Scans Mach-O / ELF binaries for Swift mangled symbols (`$s...` / `_$s...`).
+pub fn scan_swift_symbols_file(path: str) -> SwiftSymbolsReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let strs = blood_craft_anything.formats.extract_strings(raw.view_of(), 6, 800)
+    let out: Vec<str> = []
+    for s in strs {
+        if (s.value.starts_with("$$s") || s.value.starts_with("_$$s")) && s.value.len() <= 128 && !s.value.contains(" ") {
+            if !out.contains(s.value) && out.len() < 80 { out.push(s.value.clone()) }
+        }
+    }
+    SwiftSymbolsReport { path: path.clone(), count: out.len(), symbols: out }
+}
+
+test "mobile_apple_pro detects Android permissions and Apple dangerous entitlements" {
+    let apk = std.bytes.of_str("android.permission.CAMERA android.permission.INTERNET usesCleartextTraffic")
+    let ra = inspect_android_permissions_bytes("/app.apk", apk.view_of())
+    assert ra.permission_count >= 1 && ra.dangerous_permissions.len() == 1 && ra.flags.contains("usesCleartextTraffic")
+
+    let macho = std.bytes.of_str("<plist version=\"1.0\">com.apple.security.get-task-allow</plist>")
+    let rm = inspect_apple_entitlements_bytes("/App", macho.view_of())
+    assert rm.has_entitlements && rm.dangerous_entitlements.len() == 1
+}

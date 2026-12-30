@@ -4,6 +4,33 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-30
+
+### Added — The 101-Tool Pure-Blood Standalone Synthesis Milestone (101 tools / 26 toolsets, 46/46 tests, 0 FFI, 0 unsafe)
+- **Standalone Craft-Anything-in-Blood Synthesis Engine (`craft_synth.blood`)**:
+  - `craft_anything` (`CLI: craft <target_or_url> <out_dir> [project_name] [agent_cli]`) — unified end-to-end engine that studies any native binary, SQLite DB, web bundle, or live URL (via **Blood Browser**, zero Chromium), extracts CLI flags, env vars, API routes, SQL schemas, and design colors, generates a complete 7-file Blood project (`package.blood`, `blueprint.blood`, `ui.blood` with target colors & 45-degree chamfered geometry, `commands.blood`, `main.blood`, `SPEC.md`, `.gitignore`), runs `blood check`/`lint`/`test`/`build`, and verifies `checksec` + `reaproof`.
+- **Wire Codecs, Deobfuscation & Config Auditing (`wire_codecs_pro.blood`)**:
+  - `wire_cbor_decode` (`CLI: cbor-decode`) via first-party `cbor` package.
+  - `wire_msgpack_decode` (`CLI: msgpack-decode`) via first-party `msgpack` package.
+  - `deobf_xor_bruteforce` (`CLI: xor-scan`) — single-byte XOR key brute-forcer (`0x01..0xFF`).
+  - `deobf_base64_harvest` (`CLI: b64-harvest`) — embedded Base64 payload harvester & decoder.
+  - `config_audit_manifest` (`CLI: config-audit`) via first-party `toml` & `yaml` packages (detects privileged containers, wildcard CORS, hardcoded secrets, cleartext URLs).
+- **Crypto Forensics, Imphash, x86 ISA & TLS Auditing (`crypto_forensics.blood`)**:
+  - `hash_multi_digest` (`CLI: hash-file`) — pure-Blood FIPS 180-4 SHA-256 + IEEE CRC32 + FNV-1a (zero OpenSSL).
+  - `binary_imphash` (`CLI: imphash`) — deterministic ELF64/PE Import Fingerprint Hash.
+  - `x86_isa_audit` (`CLI: isa-audit`) via first-party `binfmt.scan_x86_64` (AVX/VEX/BMI/FMA baseline check).
+  - `tls_pinning_scan` (`CLI: tls-scan`) — detects TLS pinning & insecure verification bypasses.
+- **Mobile & Apple Security (`mobile_apple_pro.blood`)**:
+  - `android_apk_permissions` (`CLI: apk-perms`) using UTF-8 + `binfmt.find_utf16_strings` (dangerous permissions, `usesCleartextTraffic`, `debuggable`).
+  - `apple_macho_entitlements` (`CLI: apple-entitlements`) — XML plist code-signing entitlement auditor.
+  - `swift_demangle_scan` (`CLI: swift-symbols`) — Swift `$s`/`_$s` symbol scanner.
+- **Web API & Blood Browser Pro (`web_api_pro.blood`)**:
+  - `api_surface_discover` (`CLI: api-discover`) — REST `/api/`, GraphQL, WebSocket `wss://`, and S3/GCS/Azure/R2 cloud bucket discovery.
+  - `web_blood_links` (`CLI: web-links`) & `web_blood_metadata` (`CLI: web-meta`) via **Blood Browser** (zero Chromium).
+- **String Intelligence & One-Shot CI SARIF (`sarif_audit.blood`)**:
+  - `binary_strings_stats` (`CLI: strings-stats`) — classifies CLI flags, env vars, URLs, paths, and secrets.
+  - `core_sarif_export_file` (`CLI: sarif-audit`) — one-shot CI SARIF 2.1.0 generator combining YARA-lite + CWE sinks.
+
 ## [3.3.0] - 2026-12-30
 
 ### Added

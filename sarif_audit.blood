@@ -1,0 +1,100 @@
+namespace blood_craft_anything.sarif_audit
+
+@derive(std.Json, Eq, Show)
+pub struct StringsStatsReport {
+    pub path: str
+    pub total_strings: u64
+    pub url_count: u64
+    pub path_count: u64
+    pub secret_count: u64
+    pub flag_count: u64
+    pub env_var_count: u64
+    pub sample_flags: Vec<str> = []
+    pub sample_env_vars: Vec<str> = []
+}
+
+/// Classifies binary strings into actionable reverse-engineering buckets (CLI flags, env vars, URLs, paths, secrets).
+pub fn strings_stats_bytes(path: str, data: [u8]) -> StringsStatsReport {
+    let strs = blood_craft_anything.formats.extract_strings(data, 4, 1200)
+    let urls: u64 = 0
+    let paths: u64 = 0
+    let secrets: u64 = 0
+    let flags: Vec<str> = []
+    let envs: Vec<str> = []
+
+    for s in strs {
+        if s.tag == "url" { urls += 1 }
+        else if s.tag == "path" { paths += 1 }
+        else if s.tag == "secret_suspect" { secrets += 1 }
+        for tok in s.value.split(" ") {
+            let v = tok.trim()
+            if v.starts_with("--") && v.len() >= 4 && v.len() <= 32 {
+                if !flags.contains(v) && flags.len() < 30 { flags.push(v.clone()) }
+            }
+            if v.len() >= 4 && v.len() <= 40 && v.contains("_") {
+                let all_up = for i in 0..v.len() {
+                    let b = v.byte(i)
+                    if !((b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_') { break false }
+                } else { true }
+                if all_up && !envs.contains(v) && envs.len() < 30 { envs.push(v.clone()) }
+            }
+        }
+    }
+    StringsStatsReport {
+        path: path.clone(),
+        total_strings: strs.len(),
+        url_count: urls,
+        path_count: paths,
+        secret_count: secrets,
+        flag_count: flags.len(),
+        env_var_count: envs.len(),
+        sample_flags: flags,
+        sample_env_vars: envs,
+    }
+}
+
+pub fn strings_stats_file(path: str) -> StringsStatsReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    strings_stats_bytes(path, raw.view_of())
+}
+
+/// One-shot CI SARIF 2.1.0 generator: runs YARA-lite + CWE attack surface + checksec on a target and emits valid SARIF 2.1.0 JSON.
+pub fn generate_target_sarif(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let st = blood_craft_anything.evidence.default_state()
+    let yr = blood_craft_anything.yara_rules.scan_rules_file(path, "")?
+    let ar = blood_craft_anything.xref_surface.map_attack_surface_file(path)?
+    let ev = blood_craft_anything.evidence.record_evidence(mut st, blood_craft_anything.evidence.EvidenceDraft {
+        kind: .Observed,
+        source_tool: "core_sarif_export_file",
+        summary: "Scanned ${path}: ${yr.match_count} YARA hits, ${ar.sink_count} CWE sinks",
+    }, 1)
+    let ev_id = match ev { .Some(e) => e.id, .None => "ev-1" }
+
+    for m in yr.matches {
+        let _ = blood_craft_anything.evidence.record_finding(mut st, blood_craft_anything.evidence.FindingDraft {
+            statement: "[${m.rule_id}] ${m.description} at offset 0x${m.offset}",
+            kind: .Observed,
+            evidence_ids: [ev_id.clone()],
+        }, 2)
+    }
+    for sk in ar.sinks {
+        let _ = blood_craft_anything.evidence.record_finding(mut st, blood_craft_anything.evidence.FindingDraft {
+            statement: "[${sk.cwe}] ${sk.symbol} (${sk.category}, ${sk.severity}) at offset 0x${sk.offset}",
+            kind: .Derived,
+            evidence_ids: [ev_id.clone()],
+        }, 3)
+    }
+    blood_craft_anything.evidence.render_report_sarif(st)
+}
+
+test "sarif_audit classifies CLI flags & env vars and produces populated SARIF 2.1.0 JSON" {
+    let b = std.bytes.of_str("--deep --all-tools XDG_DATA_HOME API_SECRET_KEY https://blood-lang.org\n")
+    let rs = strings_stats_bytes("/cli.bin", b.view_of())
+    assert rs.flag_count >= 2 && rs.env_var_count >= 2
+
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/vuln.js", "eval(x); ghp_secret123; innerHTML")?
+        let sarif = generate_target_sarif("/vuln.js")?
+        assert sarif.contains("\"version\":\"2.1.0\"") && sarif.contains("CWE-94") && sarif.contains("SECRET_GH_PAT")
+    }
+}
