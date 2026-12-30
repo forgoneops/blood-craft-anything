@@ -1,7 +1,7 @@
 namespace blood_craft_anything.ui_html
 
-/// Embedded Blood Craft Anything Workbench UI (v4.0.0).
-/// Apple HIG Clarity & Deference + blood-lang.org obsidian/crimson palette + 45-degree chamfered geometry.
+/// Embedded BloodCraft Anything Workbench UI (v4.3.0 — Scythed UI/UX Overhaul).
+/// Apple HIG Clarity & Deference + WebGL2 ambient film-grain/crimson shader + asymmetric 45-deg cut corners.
 /// Zero innerHTML, full keyboard navigation (Cmd/Ctrl+K Command Palette, Ctrl+1..5 tabs), prefers-reduced-motion safe.
 pub fn index_html() -> str {
     r#"<!DOCTYPE html>
@@ -53,7 +53,11 @@ html, body {
   background-size: 100% 100%, 40px 40px, 40px 40px;
 }
 :focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
-.shell { display: grid; grid-template-columns: 256px 1fr; min-height: 100vh; }
+#neo-bg {
+  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  pointer-events: none; z-index: 0; opacity: 0.92;
+}
+.shell { position: relative; z-index: 1; display: grid; grid-template-columns: 256px 1fr; min-height: 100vh; }
 .sidebar {
   background: var(--sidebar);
   border-right: 1px solid var(--rim);
@@ -189,7 +193,23 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
 .palette {
   width: min(620px, 92vw); background: var(--elevated); border: 1px solid var(--rim-hi);
   clip-path: var(--cut-lg); padding: 14px;
+  animation: scythedPop 180ms var(--ease) both;
 }
+@keyframes scythedPop {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes scythedRise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.stat { animation: scythedRise 220ms var(--ease) both; transition: border-color 140ms var(--ease), transform 140ms var(--ease); }
+.stat:nth-child(2) { animation-delay: 25ms; }
+.stat:nth-child(3) { animation-delay: 50ms; }
+.stat:nth-child(4) { animation-delay: 75ms; }
+.stat:hover { border-color: var(--rim-red); transform: translateY(-1px); }
+.card { transition: border-color 150ms var(--ease); }
+.card:hover { border-color: rgba(237, 236, 231, 0.18); }
 .palette-list { max-height: 340px; overflow: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .palette-row {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -215,17 +235,18 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
   .cols-2 { grid-template-columns: 1fr; }
   .stage { padding: 18px 16px 48px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
+<canvas id="neo-bg" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bs-ink" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 
 <div class="shell">
   <aside class="sidebar" aria-label="Workbench navigation">
     <div class="brand">
-      <div class="mark" aria-hidden="true">BC</div>
-      <div><span class="brand-t">BLOOD CRAFT</span><span class="brand-s">Anything · v4.0</span></div>
+      <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 19L16 5c2.5 0 4.5 1.2 5 3.5-2.5-.4-4.6.4-6.2 2.2"/><path d="M13 10l4 5" stroke='#FFDDD4' stroke-width="1.6"/></svg></div>
+      <div><span class="brand-t">BLOODCRAFT</span><span class="brand-s">Anything · v4.3</span></div>
     </div>
     <button class="cmd-trigger" id="btnOpenPalette" type="button" aria-label="Open Command Palette">
       <span>Command Palette…</span><span class="kbd">⌘K</span>
@@ -638,6 +659,82 @@ document.getElementById('btnRebuildCheck').onclick = async () => {
   const r = await callTool('rebuild_check', { original_path: document.getElementById('cmpLeft').value.trim(), rebuilt_path: document.getElementById('cmpRight').value.trim() });
   document.getElementById('cmpOut').textContent = prettyJson(r.payload_json); refresh();
 };
+// Scythed WebGL2 Ambient Shader: 35mm obsidian film-grain + pointer-reactive crimson halo (pauses when hidden / reduced-motion safe)
+(function initScythedShader() {
+  const cv = document.getElementById('neo-bg');
+  if (!cv) return;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gl = cv.getContext('webgl2', { alpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
+  if (!gl) return;
+  const vsSrc = `#version 300 es
+    in vec2 a_pos;
+    void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+  const fsSrc = `#version 300 es
+    precision mediump float;
+    uniform vec2 u_res;
+    uniform vec2 u_mouse;
+    uniform float u_time;
+    out vec4 o;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+    void main() {
+      vec2 uv = gl_FragCoord.xy / u_res;
+      float aspect = u_res.x / max(u_res.y, 1.0);
+      vec2 d = (uv - u_mouse) * vec2(aspect, 1.0);
+      float halo = exp(-dot(d, d) * 6.5) * 0.11;
+      float smoke = noise(uv * vec2(3.2, 2.4) + vec2(u_time * 0.04, -u_time * 0.025)) * 0.045;
+      float grain = (hash(gl_FragCoord.xy + fract(u_time) * 19.0) - 0.5) * 0.036;
+      float scan = sin(gl_FragCoord.y * 1.5708) * 0.012;
+      vec3 base = vec3(0.035, 0.035, 0.037) + vec3(smoke * 0.9, smoke * 0.2, smoke * 0.28);
+      vec3 crimson = vec3(0.863, 0.122, 0.227) * (halo + smoke * 0.55);
+      o = vec4(clamp(base + crimson + grain - scan, 0.0, 1.0), 1.0);
+    }`;
+  function sh(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+  }
+  const vs = sh(gl.VERTEX_SHADER, vsSrc), fs = sh(gl.FRAGMENT_SHADER, fsSrc);
+  if (!vs || !fs) return;
+  const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.useProgram(prog);
+  const uRes = gl.getUniformLocation(prog, 'u_res');
+  const uMouse = gl.getUniformLocation(prog, 'u_mouse');
+  const uTime = gl.getUniformLocation(prog, 'u_time');
+  let tx = 0.84, ty = 0.92, mx = tx, my = ty, raf = 0;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    cv.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    cv.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+    gl.viewport(0, 0, cv.width, cv.height);
+  }
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('pointermove', e => {
+    tx = e.clientX / Math.max(window.innerWidth, 1);
+    ty = 1.0 - (e.clientY / Math.max(window.innerHeight, 1));
+  }, { passive: true });
+  resize();
+  function frame(ts) {
+    if (document.hidden) { raf = 0; return; }
+    mx += (tx - mx) * 0.06; my += (ty - my) * 0.06;
+    gl.uniform2f(uRes, cv.width, cv.height);
+    gl.uniform2f(uMouse, mx, my);
+    gl.uniform1f(uTime, ts * 0.001);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!reduced) raf = requestAnimationFrame(frame);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !reduced && !raf) raf = requestAnimationFrame(frame); });
+  raf = requestAnimationFrame(frame);
+})();
 refresh();
 </script>
 </body>
