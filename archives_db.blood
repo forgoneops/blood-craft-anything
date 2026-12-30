@@ -100,52 +100,29 @@ pub fn inspect_asar_file(path: str) -> AsarReport needs { std.sys.Fs } fails { s
     inspect_asar_bytes(path, raw.view_of())
 }
 
-/// Inspects a SQLite3 database header + read-only `.tables` and `.schema` via `sqlite3`.
-pub fn inspect_sqlite_file(path: str) -> SqliteReport needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    let raw = std.sys.Fs.read_regular_bounded(path, 100)?
-    let slice = raw.view_of()
-    if slice.len() < 18 {
+/// Pure-Blood SQLite3 database header & Page-1 schema inspector (zero external `sqlite3` CLI required).
+pub fn inspect_sqlite_file(path: str) -> SqliteReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let pure = blood_craft_anything.deep_formats.inspect_pure_sqlite_file(path)?
+    if !pure.is_sqlite {
         return SqliteReport { path: path.clone(), ok: false }
     }
-    let page_sz = (slice[16].to_u64() << 8) | slice[17].to_u64()
-    let real_page = if page_sz == 1 { 65536 } else { page_sz }
-
     let tables: Vec<str> = []
-    let t_cmd = std.sys.Command {
-        program: "sqlite3",
-        args: ["-readonly", path.clone(), ".tables"],
-        cwd: "",
-        stdout: .Capture,
-        stderr: .Capture,
-        timeout_ns: 8_000_000_000,
-    }
-    if (try std.sys.Process.run_status(t_cmd)) is .Ok(out) {
-        if out.status is .Code { code: 0 } {
-            for tok in out.stdout.split(" ") {
-                let clean = tok.trim()
-                if !clean.is_empty() { tables.push(clean) }
+    for stmt in pure.create_statements {
+        if stmt.contains("CREATE TABLE ") {
+            if (try stmt.find("CREATE TABLE ")) is .Ok(idx) {
+                let rest_v: view str = stmt[(idx + 13)..stmt.len()]
+                let rest = rest_v.to_owned().trim()
+                let tname = for tok in rest.split("(") {
+                    break tok.trim()
+                } else { "" }
+                if !tname.is_empty() && !tables.contains(tname) {
+                    tables.push(tname)
+                }
             }
         }
     }
-    let schema = ""
-    let s_cmd = std.sys.Command {
-        program: "sqlite3",
-        args: ["-readonly", path.clone(), ".schema"],
-        cwd: "",
-        stdout: .Capture,
-        stderr: .Capture,
-        timeout_ns: 8_000_000_000,
-    }
-    if (try std.sys.Process.run_status(s_cmd)) is .Ok(out) {
-        if out.status is .Code { code: 0 } {
-            let txt = out.stdout.trim()
-            schema = if txt.len() > 2048 {
-                let v: view str = txt[0..2048]
-                v.to_owned()
-            } else { txt }
-        }
-    }
-    SqliteReport { path: path.clone(), ok: true, page_size: real_page, tables, schema_preview: schema }
+    let schema = std.text.join(pure.create_statements, "\n")
+    SqliteReport { path: path.clone(), ok: true, page_size: pure.page_size, tables, schema_preview: schema }
 }
 
 test "archives_db parses ZIP/APK entries and Electron ASAR header" {

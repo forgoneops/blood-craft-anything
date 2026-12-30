@@ -166,7 +166,7 @@ pub fn extract_taste_file(path: str) -> TasteReport needs { std.sys.Fs } fails {
 }
 
 /// `graphify`-inspired binary dependency & endpoint graph generator (JSON edges + Mermaid flowchart).
-pub fn build_binary_graph(path: str) -> BinaryGraphReport needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn build_binary_graph(path: str) -> BinaryGraphReport needs { std.sys.Fs } fails { std.sys.IoError } {
     let tri = blood_craft_anything.analysis.triage_file(path)?
     let edges: Vec<GraphEdge> = []
     let root = "target[${tri.inspection.format_name}]"

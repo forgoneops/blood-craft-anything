@@ -32,7 +32,7 @@ priv fn render_cyclonedx_15(target_path: str, comps: Vec<SbomComponent>) -> str 
 }
 
 /// Generates a CycloneDX 1.5 SBOM from a binary or package (ELF NEEDED libs, Mach-O dylibs, or package strings).
-pub fn generate_sbom_file(path: str) -> SbomReport needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn generate_sbom_file(path: str) -> SbomReport needs { std.sys.Fs } fails { std.sys.IoError } {
     let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
     let insp = blood_craft_anything.formats.inspect_bytes(raw.view_of())
     let comps: Vec<SbomComponent> = []
@@ -79,7 +79,7 @@ pub fn generate_sbom_file(path: str) -> SbomReport needs { std.sys.Fs, std.sys.P
 }
 
 test "sbom_supply generates valid CycloneDX 1.5 JSON from binary library references" {
-    provide { std.sys.MemFs, std.sys.Process.Test } {
+    provide { std.sys.MemFs } {
         std.sys.write_text("/app.bin", "libssl.so.3\nlibcrypto.so.3\nkernel32.dll\n")?
         let rep = generate_sbom_file("/app.bin")?
         assert rep.component_count >= 3
