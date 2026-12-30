@@ -1,0 +1,360 @@
+namespace blood_craft_anything.ui_craft_critic
+
+// Pure-Blood Anti-Slop UI/UX Critic, WCAG 2.1 Contrast Auditor, and Design Token Synthesizer.
+// Inspired by pbakaus/impeccable, nextlevelbuilder/ui-ux-pro-max-skill, shadcn-ui/ui,
+// vercel-labs/web-interface-guidelines, argyleink/open-props, and dequelabs/axe-core.
+
+@derive(std.Json, Eq, Show)
+pub struct UiCraftAudit {
+    pub target: str
+    pub score: u64
+    pub grade: str
+    pub bg_hex: str
+    pub ink_hex: str
+    pub contrast_ratio_x100: u64
+    pub wcag_aa_pass: bool
+    pub slop_flags: Vec<str> = []
+    pub a11y_findings: Vec<str> = []
+    pub perf_findings: Vec<str> = []
+    pub passed_checks: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct DesignTokenPack {
+    pub archetype: str
+    pub bg: str
+    pub surface: str
+    pub surface_elevated: str
+    pub ink: str
+    pub ink_muted: str
+    pub accent: str
+    pub accent_ink: str
+    pub border: str
+    pub ok: str
+    pub warn: str
+    pub danger: str
+    pub contrast_ink_bg_x100: u64
+    pub contrast_accent_bg_x100: u64
+    pub css_block: str
+}
+
+priv fn hex_val(b: u8) -> u64 {
+    if b >= '0' && b <= '9' { return (b - '0').to_u64() }
+    if b >= 'a' && b <= 'f' { return 10u64 + (b - 'a').to_u64() }
+    if b >= 'A' && b <= 'F' { return 10u64 + (b - 'A').to_u64() }
+    255u64
+}
+
+pub fn parse_hex_rgb(hex: str) -> (bool, u64, u64, u64) {
+    let s = hex.trim()
+    let off = if s.starts_with("#") { 1u64 } else { 0u64 }
+    let rem = s.len() - off
+    if rem == 6 {
+        let r1 = hex_val(s.byte(off))
+        let r2 = hex_val(s.byte(off + 1))
+        let g1 = hex_val(s.byte(off + 2))
+        let g2 = hex_val(s.byte(off + 3))
+        let b1 = hex_val(s.byte(off + 4))
+        let b2 = hex_val(s.byte(off + 5))
+        if r1 < 16 && r2 < 16 && g1 < 16 && g2 < 16 && b1 < 16 && b2 < 16 {
+            return (true, r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2)
+        }
+    } else if rem == 3 {
+        let r = hex_val(s.byte(off))
+        let g = hex_val(s.byte(off + 1))
+        let b = hex_val(s.byte(off + 2))
+        if r < 16 && g < 16 && b < 16 {
+            return (true, r * 17, g * 17, b * 17)
+        }
+    }
+    (false, 0u64, 0u64, 0u64)
+}
+
+priv fn srgb_to_lin(c: u64) -> f64 {
+    let x = c.to_f64() / 255.0
+    if x <= 0.04045 {
+        x / 12.92
+    } else {
+        let t = (x + 0.055) / 1.055
+        t * t * (0.58 + 0.42 * t)
+    }
+}
+
+priv fn rel_luminance(r: u64, g: u64, b: u64) -> f64 {
+    0.2126 * srgb_to_lin(r) + 0.7152 * srgb_to_lin(g) + 0.0722 * srgb_to_lin(b)
+}
+
+/// Computes WCAG 2.1 contrast ratio multiplied by 100 (e.g., 450 = 4.50:1 AA threshold).
+pub fn contrast_ratio_x100(hex_a: str, hex_b: str) -> u64 {
+    let (oka, ra, ga, ba) = parse_hex_rgb(hex_a)
+    let (okb, rb, gb, bb) = parse_hex_rgb(hex_b)
+    if !oka || !okb { return 0u64 }
+    let la = rel_luminance(ra, ga, ba)
+    let lb = rel_luminance(rb, gb, bb)
+    let hi = if la > lb { la } else { lb }
+    let lo = if la > lb { lb } else { la }
+    let ratio = (hi + 0.05) / (lo + 0.05)
+    (ratio * 100.0).to_u64()
+}
+
+priv fn extract_css_var_hex(lower: str, var_name: str, fallback: str) -> str {
+    if (try lower.find(var_name)) is .Ok(pos) {
+        let after = lower[pos + var_name.len()..lower.len()]
+        if (try after.find("#")) is .Ok(hp) && hp < 24 {
+            let start = pos + var_name.len() + hp
+            if start + 7 <= lower.len() {
+                let cand = lower[start..start + 7]
+                let (ok, _, _, _) = parse_hex_rgb(cand)
+                if ok { return cand }
+            }
+            if start + 4 <= lower.len() {
+                let cand3 = lower[start..start + 4]
+                let (ok3, _, _, _) = parse_hex_rgb(cand3)
+                if ok3 { return cand3 }
+            }
+        }
+    }
+    fallback.clone()
+}
+
+priv fn count_occurrences(hay: str, needle: str) -> u64 {
+    if needle.is_empty() || hay.len() < needle.len() { return 0u64 }
+    let count = 0u64
+    let pos = 0u64
+    while pos + needle.len() <= hay.len() {
+        let sub = hay[pos..hay.len()]
+        if (try sub.find(needle)) is .Ok(rel) {
+            count += 1
+            pos = pos + rel + needle.len()
+        } else {
+            break
+        }
+    }
+    count
+}
+
+priv fn has_img_without_alt(lower: str) -> bool {
+    let pos = 0u64
+    while pos + 4 <= lower.len() {
+        let sub = lower[pos..lower.len()]
+        if (try sub.find("<img")) is .Ok(rel) {
+            let start = pos + rel
+            let rest = lower[start..lower.len()]
+            if (try rest.find(">")) is .Ok(gt) {
+                let tag = rest[0..gt]
+                if !tag.contains("alt=") { return true }
+                pos = start + gt + 1
+            } else {
+                break
+            }
+        } else {
+            break
+        }
+    }
+    false
+}
+
+/// Deterministic Anti-Slop, Accessibility, Performance, and WCAG 2.1 Contrast audit.
+pub fn audit_html_text(target: str, html: str) -> UiCraftAudit {
+    let lower = std.text.ascii_lower_str(html)
+    let slop: Vec<str> = []
+    let a11y: Vec<str> = []
+    let perf: Vec<str> = []
+    let passed: Vec<str> = []
+    let score = 100u64
+
+    // 1. AI-Slop troping checks (pbakaus/impeccable + anti-ui-slop)
+    let has_purple_slop = (lower.contains("#6366f1") || lower.contains("#8b5cf6") || lower.contains("#a855f7") || lower.contains("indigo-500") || lower.contains("purple-600")) && lower.contains("gradient")
+    if has_purple_slop {
+        slop.push("ai_slop_purple_gradient: generic indigo/purple gradient palette detected")
+        score = if score >= 14 { score - 14 } else { 0 }
+    } else {
+        passed.push("no_ai_slop_purple_gradient")
+    }
+
+    if lower.contains("innerhtml") || lower.contains("dangerouslysetinnerhtml") {
+        slop.push("unsafe_dom_sink: innerHTML / dangerouslySetInnerHTML detected (prefer textContent/createElement)")
+        score = if score >= 18 { score - 18 } else { 0 }
+    } else {
+        passed.push("zero_innerhtml_xss_safe")
+    }
+
+    if lower.contains("<div onclick") || lower.contains("<span onclick") {
+        a11y.push("non_semantic_click_target: <div/span onclick> found; use native <button> for keyboard access")
+        score = if score >= 12 { score - 12 } else { 0 }
+    } else {
+        passed.push("semantic_interactive_controls")
+    }
+
+    if lower.contains("transition: all") || lower.contains("transition:all") {
+        perf.push("compositor_thrash: transition: all animates layout properties; list transform/opacity/color explicitly")
+        score = if score >= 8 { score - 8 } else { 0 }
+    } else {
+        passed.push("explicit_compositor_transitions")
+    }
+
+    if (lower.contains("outline: none") || lower.contains("outline:none")) && !lower.contains(":focus-visible") {
+        a11y.push("removed_focus_ring: outline: none without :focus-visible replacement breaks keyboard navigation")
+        score = if score >= 12 { score - 12 } else { 0 }
+    }
+
+    let shadows = count_occurrences(lower, "box-shadow:")
+    if shadows >= 8 {
+        slop.push("shadow_soup: ${shadows} box-shadow declarations (prefer crisp 1px borders and elevation tokens)")
+        score = if score >= 6 { score - 6 } else { 0 }
+    }
+
+    // 2. Accessibility & Web Interface Guidelines (vercel-labs/web-interface-guidelines + axe-core)
+    if lower.contains("<html") && !lower.contains("lang=") {
+        a11y.push("missing_html_lang: <html> lacks lang attribute for screen readers")
+        score = if score >= 8 { score - 8 } else { 0 }
+    } else {
+        passed.push("html_lang_declared")
+    }
+
+    if lower.contains("<head") && !lower.contains("name=\"viewport\"") && !lower.contains("name='viewport'") {
+        a11y.push("missing_viewport_meta: responsive viewport meta tag absent")
+        score = if score >= 6 { score - 6 } else { 0 }
+    } else {
+        passed.push("responsive_viewport_meta")
+    }
+
+    if lower.contains(":focus-visible") {
+        passed.push("keyboard_focus_visible")
+    } else {
+        a11y.push("missing_focus_visible: add :focus-visible ring for keyboard users")
+        score = if score >= 8 { score - 8 } else { 0 }
+    }
+
+    if lower.contains("prefers-reduced-motion") {
+        passed.push("prefers_reduced_motion_safe")
+    } else {
+        a11y.push("missing_reduced_motion: honor @media (prefers-reduced-motion: reduce)")
+        score = if score >= 6 { score - 6 } else { 0 }
+    }
+
+    if has_img_without_alt(lower) {
+        a11y.push("img_missing_alt: one or more <img> tags lack alt attribute")
+        score = if score >= 10 { score - 10 } else { 0 }
+    } else {
+        passed.push("images_have_alt")
+    }
+
+    if lower.contains("tabular-nums") {
+        passed.push("tabular_nums_typography")
+    }
+    if lower.contains("text-wrap: balance") || lower.contains("text-wrap:balance") || lower.contains("text-wrap: pretty") {
+        passed.push("balanced_heading_wrap")
+    }
+
+    // 3. WCAG 2.1 Contrast Audit
+    let bg_hex = extract_css_var_hex(lower, "--bg:", "#090909")
+    let ink_hex = extract_css_var_hex(lower, "--ink:", "#edece7")
+    let ratio = contrast_ratio_x100(ink_hex, bg_hex)
+    let aa_ok = ratio >= 450
+    if aa_ok {
+        passed.push("wcag_aa_contrast_verified")
+    } else if ratio > 0 {
+        a11y.push("wcag_aa_contrast_fail: ${ink_hex} on ${bg_hex} has ratio ${ratio}/100 (need >= 450)")
+        score = if score >= 15 { score - 15 } else { 0 }
+    }
+
+    let grade = if score >= 90 { "A" }
+        else if score >= 80 { "B" }
+        else if score >= 70 { "C" }
+        else if score >= 60 { "D" }
+        else { "F" }
+
+    UiCraftAudit {
+        target: target.clone(),
+        score,
+        grade,
+        bg_hex: bg_hex.clone(),
+        ink_hex: ink_hex.clone(),
+        contrast_ratio_x100: ratio,
+        wcag_aa_pass: aa_ok,
+        slop_flags: slop,
+        a11y_findings: a11y,
+        perf_findings: perf,
+        passed_checks: passed,
+    }
+}
+
+pub fn audit_ui_target(target: str) -> UiCraftAudit needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let t = target.trim()
+    if blood_craft_anything.blood_browser.is_valid_http_url(t) {
+        let web = blood_craft_anything.blood_browser.inspect_web_html(t)
+        return audit_html_text(t, web.preview)
+    }
+    let raw = match (try std.sys.Fs.read_regular_bounded(t, 4_194_304)) {
+        .Ok(b) => b
+        .Err(_) => return UiCraftAudit { target: t, score: 0, grade: "F", bg_hex: "", ink_hex: "", contrast_ratio_x100: 0, wcag_aa_pass: false, a11y_findings: ["file_unreadable"] }
+    }
+    audit_html_text(t, raw.to_str() ?? "")
+}
+
+/// Synthesizes a WCAG-AA-verified, non-slop Design Token Pack inspired by
+/// ui-ux-pro-max-skill, shadcn/ui, and Open Props, adapting to extracted target colors when contrast passes.
+pub fn synthesize_design_tokens(archetype: str, target_colors: Vec<str>) -> DesignTokenPack {
+    let arch = std.text.ascii_lower_str(archetype.trim())
+    let (name, bg, surface, elev, ink, muted, def_acc, acc_ink, border, ok_c, warn_c, dang_c) = match arch {
+        "swiss-paper" => ("swiss-paper", "#F7F6F2", "#FFFFFF", "#EEEDE8", "#141413", "#5A5853", "#C81E32", "#FFFFFF", "rgba(20,20,19,0.14)", "#1E7A46", "#B45309", "#C81E32")
+        "industrial-amber" => ("industrial-amber", "#0C0B0A", "#151311", "#1E1B18", "#F2EFE9", "#9E988E", "#E59A24", "#0C0B0A", "rgba(242,239,233,0.13)", "#6FD18E", "#F59E0B", "#EF4444")
+        "clinical-slate" => ("clinical-slate", "#0B0E14", "#121722", "#1A2130", "#E8EDF5", "#8E9BB0", "#38BDF8", "#0B0E14", "rgba(232,237,245,0.13)", "#4ADE80", "#FBBF24", "#F87171")
+        "brutalist-mono" => ("brutalist-mono", "#0A0A0A", "#121212", "#1A1A1A", "#F5F5F5", "#9A9A9A", "#E5E5E5", "#0A0A0A", "rgba(245,245,245,0.22)", "#73E09B", "#F2C94C", "#FF5C5C")
+        _ => ("editorial-obsidian", "#090909", "#111111", "#171516", "#EDECE7", "#9E9B95", "#DC1F3A", "#EDECE7", "rgba(237,236,231,0.14)", "#6FD18E", "#F59E0B", "#FF4057")
+    }
+
+    // Adopt the first extracted target color that passes WCAG AA (>= 4.5:1) against bg
+    let chosen_accent = def_acc
+    let ink_lo = std.text.ascii_lower_str(ink)
+    let bg_lo = std.text.ascii_lower_str(bg)
+    for c in target_colors {
+        let cr = contrast_ratio_x100(c, bg)
+        let cl = std.text.ascii_lower_str(c)
+        if cr >= 450 && cl != ink_lo && cl != bg_lo {
+            chosen_accent = c.clone()
+            break
+        }
+    }
+
+    let ink_bg_cr = contrast_ratio_x100(ink, bg)
+    let acc_bg_cr = contrast_ratio_x100(chosen_accent, bg)
+    let css = ":root {\n  --bg: ${bg};\n  --surface: ${surface};\n  --surface-elevated: ${elev};\n  --ink: ${ink};\n  --ink-muted: ${muted};\n  --accent: ${chosen_accent};\n  --accent-ink: ${acc_ink};\n  --border: ${border};\n  --ok: ${ok_c};\n  --warn: ${warn_c};\n  --danger: ${dang_c};\n  --step-0: clamp(0.875rem, 0.84rem + 0.18vw, 0.96rem);\n  --step-1: clamp(1.125rem, 1.05rem + 0.35vw, 1.35rem);\n  --step-2: clamp(1.5rem, 1.32rem + 0.85vw, 2.1rem);\n  --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px; --space-5: 36px;\n  --cut-sm: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));\n  --cut-md: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));\n  --mono: \"IBM Plex Mono\", \"JetBrains Mono\", ui-monospace, monospace;\n  --sans: -apple-system, BlinkMacSystemFont, \"SF Pro Display\", \"IBM Plex Sans\", system-ui, sans-serif;\n}\n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }\n@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }\n"
+
+    DesignTokenPack {
+        archetype: name,
+        bg,
+        surface,
+        surface_elevated: elev,
+        ink,
+        ink_muted: muted,
+        accent: chosen_accent,
+        accent_ink: acc_ink,
+        border,
+        ok: ok_c,
+        warn: warn_c,
+        danger: dang_c,
+        contrast_ink_bg_x100: ink_bg_cr,
+        contrast_accent_bg_x100: acc_bg_cr,
+        css_block: css,
+    }
+}
+
+test "ui_craft_critic catches AI slop and passes Blood Craft Anything Workbench UI with Grade A" {
+    let sloppy = "<html><body><div onclick='x()' style='background:linear-gradient(#6366f1,#a855f7);transition: all 0.2s;outline:none'>Hi</div><img src='a.png'><script>el.innerHTML=x</script></body></html>"
+    let bad = audit_html_text("slop.html", sloppy)
+    assert bad.grade == "F"
+    assert bad.slop_flags.len() >= 2
+    assert bad.a11y_findings.len() >= 3
+
+    let wb = audit_html_text("workbench", blood_craft_anything.ui_html.index_html())
+    assert wb.grade == "A"
+    assert wb.wcag_aa_pass
+    assert wb.slop_flags.is_empty()
+
+    let tok = synthesize_design_tokens("editorial-obsidian", ["#111111", "#FF7C83"])
+    assert tok.contrast_ink_bg_x100 >= 1200
+    assert tok.accent == "#FF7C83"
+    assert tok.contrast_accent_bg_x100 >= 450
+}

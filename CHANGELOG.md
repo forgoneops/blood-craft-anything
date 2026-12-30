@@ -6,9 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [4.0.0] - 2026-12-30
 
-### Added — The 101-Tool Pure-Blood Standalone Synthesis Milestone (101 tools / 26 toolsets, 46/46 tests, 0 FFI, 0 unsafe)
+### Added — The 103-Tool Pure-Blood Standalone Synthesis & Anti-Slop UI Milestone (103 tools / 26 toolsets, 47/47 tests, 0 FFI, 0 unsafe)
+- **Pure-Blood Anti-Slop UI/UX Critic & WCAG 2.1 Design Token Synthesizer (`ui_craft_critic.blood`)**:
+  - `ui_anti_slop_audit` (`CLI: ui-audit`) — deterministic static & live-URL UI/UX auditor inspired by `pbakaus/impeccable`, `vercel-labs/web-interface-guidelines`, and `dequelabs/axe-core`: detects AI-slop purple gradients, `innerHTML` XSS sinks, non-semantic `<div onclick>`, `transition: all`, missing `:focus-visible`, missing `prefers-reduced-motion`, missing `alt`/`lang`/`viewport`, and verifies WCAG 2.1 sRGB contrast ratios (`>= 4.5:1` AA). Self-audits Blood Craft Anything's own Workbench UI to **Grade A** on every `blood test`.
+  - `ui_design_tokens` (`CLI: design-tokens`) — synthesizes WCAG-AA-verified semantic CSS tokens across 5 non-slop archetypes (`editorial-obsidian`, `swiss-paper`, `industrial-amber`, `clinical-slate`, `brutalist-mono`) with fluid `clamp()` typography, 4px/8px spacing, and automatic contrast-gated target accent adoption.
 - **Standalone Craft-Anything-in-Blood Synthesis Engine (`craft_synth.blood`)**:
-  - `craft_anything` (`CLI: craft <target_or_url> <out_dir> [project_name] [agent_cli]`) — unified end-to-end engine that studies any native binary, SQLite DB, web bundle, or live URL (via **Blood Browser**, zero Chromium), extracts CLI flags, env vars, API routes, SQL schemas, and design colors, generates a complete 7-file Blood project (`package.blood`, `blueprint.blood`, `ui.blood` with target colors & 45-degree chamfered geometry, `commands.blood`, `main.blood`, `SPEC.md`, `.gitignore`), runs `blood check`/`lint`/`test`/`build`, and verifies `checksec` + `reaproof`.
+  - `craft_anything` (`CLI: craft <target_or_url> <out_dir> [project_name] [agent_cli]`) — unified end-to-end engine that studies any native binary, SQLite DB, web bundle, or live URL (via **Blood Browser**, zero Chromium), extracts CLI flags, env vars, API routes, SQL schemas, and design colors, generates a complete 7-file Blood project (`package.blood`, `blueprint.blood`, `ui.blood` powered by `ui_design_tokens`, `commands.blood`, `main.blood`, `SPEC.md`, `.gitignore`), runs `blood check`/`lint`/`test`/`build`, and verifies `checksec` + `reaproof` + `ui_craft_grade`.
 - **Wire Codecs, Deobfuscation & Config Auditing (`wire_codecs_pro.blood`)**:
   - `wire_cbor_decode` (`CLI: cbor-decode`) via first-party `cbor` package.
   - `wire_msgpack_decode` (`CLI: msgpack-decode`) via first-party `msgpack` package.

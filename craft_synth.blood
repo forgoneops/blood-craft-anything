@@ -37,6 +37,7 @@ pub struct CraftAnythingResult {
     pub build_ok: bool = false
     pub checksec_grade: str = ""
     pub reaproof_grade: str = ""
+    pub ui_craft_grade: str = ""
     pub build_log: str = ""
 }
 
@@ -177,13 +178,11 @@ pub fn craft_anything_in_blood(
     let colors_lit = str_vec_literal(bp.colors, 12)
     let tables_lit = str_vec_literal(bp.sql_tables, 12)
 
-    let accent_col = if bp.colors.len() > 1 { esc_str(bp.colors[1]) }
-        else if bp.colors.len() > 0 { esc_str(bp.colors[0]) }
-        else { "#DC1F3A" }
+    let tokens = blood_craft_anything.ui_craft_critic.synthesize_design_tokens("editorial-obsidian", bp.colors)
 
     let bp_blood = "namespace ${pkg}.blueprint\n\n@derive(std.Json, Eq, Show)\npub struct AppBlueprint {\n    pub name: str\n    pub kind: str\n    pub source_format: str\n    pub source_sha256: str\n    pub cli_flags: Vec<str>\n    pub env_vars: Vec<str>\n    pub api_routes: Vec<str>\n    pub design_colors: Vec<str>\n    pub sql_schemas: Vec<str>\n}\n\npub fn blueprint() -> AppBlueprint {\n    AppBlueprint {\n        name: \"${pkg}\",\n        kind: \"${esc_str(bp.kind)}\",\n        source_format: \"${esc_str(bp.format)}\",\n        source_sha256: \"${esc_str(bp.sha256)}\",\n        cli_flags: [\n${flags_lit}        ],\n        env_vars: [\n${env_lit}        ],\n        api_routes: [\n${routes_lit}        ],\n        design_colors: [\n${colors_lit}        ],\n        sql_schemas: [\n${tables_lit}        ],\n    }\n}\n"
 
-    let ui_blood = "namespace ${pkg}.ui\n\npriv fn esc_html(s: str) -> str {\n    let out = std.bytes.Bytes.new()\n    for i in 0..s.len() {\n        let b = s.byte(i)\n        if b == '&' { out.push_str(\"&amp;\") }\n        else if b == '<' { out.push_str(\"&lt;\") }\n        else if b == '>' { out.push_str(\"&gt;\") }\n        else if b == '\"' { out.push_str(\"&quot;\") }\n        else { out.push_byte(b) }\n    }\n    out.to_str() ?? \"\"\n}\n\npub fn render_html() -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    let out = std.bytes.Bytes.new()\n    out.push_str(\"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><title>$${esc_html(bp.name)}</title><style>\")\n    out.push_str(\":root{--bg:#090909;--panel:#121212;--ink:#EDECE7;--accent:${accent_col};--cut:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));}\")\n    out.push_str(\"*{box-sizing:border-box;border-radius:0}body{margin:0;padding:32px;background:var(--bg);color:var(--ink);font:14px/1.6 ui-monospace,monospace}\")\n    out.push_str(\".card{background:var(--panel);border:1px solid rgba(237,236,231,.16);padding:20px;margin:14px 0;clip-path:var(--cut)}\")\n    out.push_str(\".chip{display:inline-block;padding:3px 8px;margin:3px;border:1px solid var(--accent);font-size:12px}\")\n    out.push_str(\"</style></head><body>\")\n    out.push_str(\"<div class=\\\"card\\\"><h1>$${esc_html(bp.name)}</h1><p>Kind: $${esc_html(bp.kind)} | Format: $${esc_html(bp.source_format)}</p></div>\")\n    out.push_str(\"<div class=\\\"card\\\"><h2>Design Tokens ($${bp.design_colors.len()})</h2>\")\n    for c in bp.design_colors {\n        let sc = esc_html(c)\n        out.push_str(\"<span class=\\\"chip\\\" style=\\\"border-color:$${sc}\\\">$${sc}</span>\")\n    }\n    out.push_str(\"</div><div class=\\\"card\\\"><h2>API Routes ($${bp.api_routes.len()})</h2><ul>\")\n    for r in bp.api_routes {\n        out.push_str(\"<li>$${esc_html(r)}</li>\")\n    }\n    out.push_str(\"</ul></div><div class=\\\"card\\\"><h2>CLI Flags ($${bp.cli_flags.len()})</h2><ul>\")\n    for fl in bp.cli_flags {\n        out.push_str(\"<li>$${esc_html(fl)}</li>\")\n    }\n    out.push_str(\"</ul></div></body></html>\")\n    out.to_str() ?? \"\"\n}\n"
+    let ui_blood = "namespace ${pkg}.ui\n\npriv fn esc_html(s: str) -> str {\n    let out = std.bytes.Bytes.new()\n    for i in 0..s.len() {\n        let b = s.byte(i)\n        if b == '&' { out.push_str(\"&amp;\") }\n        else if b == '<' { out.push_str(\"&lt;\") }\n        else if b == '>' { out.push_str(\"&gt;\") }\n        else if b == '\"' { out.push_str(\"&quot;\") }\n        else { out.push_byte(b) }\n    }\n    out.to_str() ?? \"\"\n}\n\npub fn render_html() -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    let out = std.bytes.Bytes.new()\n    out.push_str(\"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\"><title>$${esc_html(bp.name)}</title><style>\")\n    out.push_str(\":root{--bg:${tokens.bg};--surface:${tokens.surface};--ink:${tokens.ink};--muted:${tokens.ink_muted};--accent:${tokens.accent};--border:${tokens.border};--cut:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));}\")\n    out.push_str(\"*{box-sizing:border-box;border-radius:0}body{margin:0;padding:32px;background:var(--bg);color:var(--ink);font:clamp(0.88rem,0.84rem + 0.18vw,0.96rem)/1.6 -apple-system,BlinkMacSystemFont,'IBM Plex Sans',system-ui,sans-serif}\")\n    out.push_str(\"h1,h2{margin:0 0 10px;text-wrap:balance;letter-spacing:-0.02em}main{max-width:1080px;margin:0 auto}\")\n    out.push_str(\":focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important}}\")\n    out.push_str(\".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0}.stat{background:var(--surface);border:1px solid var(--border);padding:14px 16px;clip-path:var(--cut);font-variant-numeric:tabular-nums}\")\n    out.push_str(\".card{background:var(--surface);border:1px solid var(--border);padding:20px;margin:14px 0;clip-path:var(--cut)}\")\n    out.push_str(\".chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;margin:3px;border:1px solid var(--border);font:12px ui-monospace,monospace}.sw{width:10px;height:10px;display:inline-block}\")\n    out.push_str(\"</style></head><body><main>\")\n    out.push_str(\"<header class=\\\"card\\\"><h1>$${esc_html(bp.name)}</h1><p style=\\\"color:var(--muted)\\\">Kind: $${esc_html(bp.kind)} · Format: $${esc_html(bp.source_format)} · WCAG AA Verified</p></header>\")\n    out.push_str(\"<section class=\\\"grid\\\"><div class=\\\"stat\\\"><strong>$${bp.design_colors.len()}</strong><br><span style=\\\"color:var(--muted)\\\">Design Tokens</span></div><div class=\\\"stat\\\"><strong>$${bp.api_routes.len()}</strong><br><span style=\\\"color:var(--muted)\\\">API Routes</span></div><div class=\\\"stat\\\"><strong>$${bp.cli_flags.len()}</strong><br><span style=\\\"color:var(--muted)\\\">CLI Flags</span></div></section>\")\n    out.push_str(\"<section class=\\\"card\\\"><h2>Design Tokens ($${bp.design_colors.len()})</h2>\")\n    for c in bp.design_colors {\n        let sc = esc_html(c)\n        out.push_str(\"<span class=\\\"chip\\\"><span class=\\\"sw\\\" style=\\\"background:$${sc}\\\"></span>$${sc}</span>\")\n    }\n    out.push_str(\"</section><section class=\\\"card\\\"><h2>API Routes ($${bp.api_routes.len()})</h2><ul>\")\n    for r in bp.api_routes {\n        out.push_str(\"<li>$${esc_html(r)}</li>\")\n    }\n    out.push_str(\"</ul></section><section class=\\\"card\\\"><h2>CLI Flags ($${bp.cli_flags.len()})</h2><ul>\")\n    for fl in bp.cli_flags {\n        out.push_str(\"<li>$${esc_html(fl)}</li>\")\n    }\n    out.push_str(\"</ul></section></main></body></html>\")\n    out.to_str() ?? \"\"\n}\n"
 
     let cmd_blood = "namespace ${pkg}.commands\n\npub fn run_command(cmd: str) -> str {\n    let bp = ${pkg}.blueprint.blueprint()\n    match cmd {\n        \"version\" => \"$${bp.name} 0.1.0 ($${bp.kind})\"\n        \"doctor\" => \"ok: $${bp.name} kind=$${bp.kind} flags=$${bp.cli_flags.len()} routes=$${bp.api_routes.len()} colors=$${bp.design_colors.len()}\"\n        \"html\" => ${pkg}.ui.render_html()\n        \"routes\" => std.json.encode(bp.api_routes)\n        \"theme\" => std.json.encode(bp.design_colors)\n        \"schema\" => std.json.encode(bp.sql_schemas)\n        _ => std.json.encode(bp)\n    }\n}\n"
 
@@ -201,6 +200,8 @@ pub fn craft_anything_in_blood(
     }
     let spec_md = spec.to_str() ?? ""
     let gi = "${pkg}\n.blood/\n*.tmp\n"
+
+    let ui_audit = blood_craft_anything.ui_craft_critic.audit_html_text("${pkg}/ui.blood", ui_blood)
 
     let files: Vec<(str, str)> = [
         ("package.blood", pkg_blood),
@@ -230,6 +231,7 @@ pub fn craft_anything_in_blood(
             blueprint_kind: bp.kind,
             binary_path: bin_path,
             files_generated: generated,
+            ui_craft_grade: ui_audit.grade,
             build_log: "scaffolded_only",
         }
     }
@@ -280,6 +282,7 @@ pub fn craft_anything_in_blood(
         build_ok: bld_ok,
         checksec_grade: cs_g,
         reaproof_grade: rp_g,
+        ui_craft_grade: ui_audit.grade,
         build_log: "${agent_log}check: ${chk_log}\nlint: ${lnt_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
     }
 }

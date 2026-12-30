@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="100% Blood" src="https://img.shields.io/badge/100%25-Blood%20v0.0.26-DC1F3A?style=flat-square">
-  <img alt="101 MCP + CLI Tools" src="https://img.shields.io/badge/tools-101%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
+  <img alt="103 MCP + CLI Tools" src="https://img.shields.io/badge/tools-103%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
   <img alt="MCP 2024-11-05" src="https://img.shields.io/badge/MCP-2024--11--05-163020?style=flat-square&color=2E8B57">
   <img alt="Checksec Grade A" src="https://img.shields.io/badge/checksec-Grade%20A%20(100)-2E8B57?style=flat-square">
   <img alt="Zero Unsafe" src="https://img.shields.io/badge/unsafe-0%20blocks-3a3a3a?style=flat-square">
@@ -35,7 +35,7 @@
 <p align="center">
   <img src="assets/promo.gif" alt="Blood Craft Anything promotional walkthrough: hero overview, 4-stage Clean Room pipeline, and live Blood-styled Workbench UI" width="100%">
   <br>
-  <sub><b>Blood Craft Anything v4.0.0:</b> 101 pure-Blood tools across 26 toolsets — study any binary, DB, or live URL (zero Chromium), synthesize a standalone 7-file Blood app with UI (`craft`), and verify automatically. (<a href="assets/promo.mp4">Download MP4</a>)</sub>
+  <sub><b>Blood Craft Anything v4.0.0:</b> 103 pure-Blood tools across 26 toolsets — study any binary, DB, or live URL (zero Chromium), synthesize a standalone 7-file Blood app with WCAG-AA anti-slop UI (<code>craft</code>), and verify automatically. (<a href="assets/promo.mp4">Download MP4</a>)</sub>
 </p>
 
 <br>
@@ -56,7 +56,7 @@
     </td>
     <td width="25%" valign="top">
       <h3>Agent-ready MCP</h3>
-      101 tools across 26 dynamic toolsets, each one both a CLI subcommand and a spec-compliant <b>MCP 2024-11-05</b> tool with JSON Schema, object arguments, and <code>evidence://</code> resources.
+      103 tools across 26 dynamic toolsets, each one both a CLI subcommand and a spec-compliant <b>MCP 2024-11-05</b> tool with JSON Schema, object arguments, and <code>evidence://</code> resources.
     </td>
   </tr>
 </table>
@@ -71,7 +71,7 @@ Blood Craft Anything is inspired by [Craft Anything](https://github.com/storytol
 | **Capability** | **Original Craft Anything (Rust)** | **Blood Craft Anything v4.0.0 (Blood)** |
 |---|---|---|
 | **Language & Runtime** | ~320k LOC Rust + `egui`/`wgpu` desktop GUI | ~7.4k LOC pure Blood (`v0.0.26`), **single 4.5 MB ELF64 binary**, `0` GC, `0` FFI, `0` unsafe, typed `needs`/`provide` effects |
-| **Build & Test Loop** | Heavy multi-crate Cargo workspace | Instant incremental `blood check` / `blood lint` (`0` warnings) / `blood lint --dead` (`0` dead) / `blood test` (**46/46**) |
+| **Build & Test Loop** | Heavy multi-crate Cargo workspace | Instant incremental `blood check` / `blood lint` (`0` warnings) / `blood lint --dead` (`0` dead) / `blood test` (**47/47**, including self-audit of Workbench UI) |
 | **Pure-Blood Decompile & XREF** | Rust disasm + pseudo-C crate | Pure-Blood **x86_64 & ARM64 Pseudo-C lifters** (`pseudo-c`, `arm64-pseudo-c`), **C++/Rust/Swift demanglers**, **x86 ISA audit**, and **RIP-relative `lea [rip+disp32]` XREF resolver** (`xrefs`) |
 | **Built-in Binary Security (`checksec`)** | Not built-in | Pure-Blood ELF64 **`checksec`** (PIE, NX, Partial/Full RELRO, Stack Canary, FORTIFY), **ELF RWX/RPATH hijack audit**, **CWE Attack-Surface Mapper**, **FIPS 180-4 SHA-256 / Imphash / TLS pinning**, **APK/Mach-O entitlements**, and PEM/DER/Authenticode/Apple CodeSign detector |
 | **Signature / Threat Rule Engine** | Raw byte search only | Pure-Blood **YARA-lite rule engine** (`yara_rule_scan`), **DFA Regex scanner**, **XOR brute-force**, **Base64 harvester**, and **TOML/YAML/K8s config auditor** |
@@ -82,7 +82,8 @@ Blood Craft Anything is inspired by [Craft Anything](https://github.com/storytol
 | **UI & Delivery** | Native desktop app (`egui`, macOS/Win/Linux) | Zero-install local **Workbench UI** (`127.0.0.1:4174`, Apple HIG + `⌘K` Command Palette + live Entropy Heatmap & Pseudo-C viewer + `blood-lang.org` crimson-obsidian theme, zero `innerHTML`) + CLI + drop-in **MCP 2024-11-05** |
 | **First-Party Blood Packages** | Rust crates + external tools | Powered by 16 BLAKE3-verified pure-Blood packages (`binfmt`, `pdf`, `mermaid`, `regex`, `jwt`, `cbor`, `msgpack`, `toml`, `yaml`, `http`, `color`, `xml`) + `blood-browser` — zero FFI, zero Chromium, zero `readelf`/`nm`/`objdump`/`sqlite3` |
 | **Live Website Inspection** | Chromium / Playwright | Native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** integration (`web-md`, `web-html`, `web-shot`, `web-links`, `web-meta`) — 100% Blood, **zero Chromium**, 20ms screenshots, 34x less RAM |
-| **Where Original Craft Anything is Larger** | 300+ tools including desktop GUI workflows, Unity/Unreal GUI project drivers, native OS installers | Focused **101-tool** standalone static/decompile/web/synthesis/CLI/MCP/security powerhouse that compiles in seconds and runs anywhere with zero Chromium and zero desktop dependencies |
+| **Anti-Slop UI & Design Tokens** | Not built-in | Pure-Blood **Anti-Slop UI/UX Critic & WCAG 2.1 sRGB Contrast Auditor** (`ui-audit`) + **WCAG-AA Design Token Synthesizer** (`design-tokens`, 5 curated archetypes) enforcing Grade A zero-slop UI on every `craft` build |
+| **Where Original Craft Anything is Larger** | 300+ tools including desktop GUI workflows, Unity/Unreal GUI project drivers, native OS installers | Focused **103-tool** standalone static/decompile/web/synthesis/CLI/MCP/security powerhouse that compiles in seconds and runs anywhere with zero Chromium and zero desktop dependencies |
 
 <br>
 
@@ -104,7 +105,7 @@ Point Blood Craft Anything at a target and run the four-stage clean-room pipelin
 ## Clean room or Deep
 
 - **Clean room** (default): refuses reading target internals until explicitly unlocked. Tools that inspect target bytes return `403 clean_room` and explain how to enable Deep mode. Strict `--read-root` and `--write-root` path containment prevents agents from escaping your authorized workspace.
-- **Deep** (`--deep` or toggle in the Workbench sidebar): unlocks all 101 inspection, carving, disassembly, checksec, oracle, and standalone `craft` tools for authorized local analysis.
+- **Deep** (`--deep` or toggle in the Workbench sidebar): unlocks all 103 inspection, carving, disassembly, checksec, oracle, anti-slop UI audit, and standalone `craft` tools for authorized local analysis.
 
 <p align="center">
   <img src="assets/workbench-ui.png" alt="Blood Craft Anything local Workbench UI: obsidian and crimson design inspired by blood-lang.org with 45-degree chamfered panels and quick-action triage tools" width="100%">
@@ -128,9 +129,11 @@ Every tool is simultaneously a CLI subcommand, an HTTP Workbench action, and a s
 ```
 
 ```sh
-blood-craft-anything doctor                                      # check version, 101 tools, and host RE engines
+blood-craft-anything doctor                                      # check version, 103 tools, and host RE engines
 blood-craft-anything mcp --deep --all-tools                      # serve MCP 2024-11-05 over stdio
-blood-craft-anything craft https://blood-lang.org/ ./my-app      # study live URL/binary/DB -> synthesize & build 7-file Blood app
+blood-craft-anything craft https://blood-lang.org/ ./my-app      # study live URL/binary/DB -> synthesize & build 7-file Blood app (Grade A UI)
+blood-craft-anything ui-audit https://blood-lang.org/            # pure-Blood Anti-Slop, WCAG 2.1 contrast & a11y audit
+blood-craft-anything design-tokens editorial-obsidian            # generate WCAG-AA-verified design tokens (5 archetypes)
 blood-craft-anything full-audit ./target                         # single-pass executive security & supply-chain audit
 ```
 
@@ -145,7 +148,7 @@ A single **4.5 MB native ELF64 binary** written in [Blood v0.0.26](https://blood
 | **L1 Managed, Mobile & AI** | `dex_mobile.blood`, `dotnet_jvm.blood`, `ai_game_formats.blood`, `runtime_smap.blood` | Android `.dex`, Java `.class`, .NET CLR, Python `.pyc`, **GGUF & Safetensors** AI models, **Godot `.pck` / UnityFS / Unreal `.pak`**, Go/Rust/Blood/Swift/Bun/Node-SEA/PyInstaller/UPX/Electron Fuses fingerprinter, JS SourceMap v3, Apple `bplist00` |
 | **L1 Archives, Web & Net** | `archives_db.blood`, `js_web.blood`, `firmware_wasm.blood`, `pcap_net.blood`, `har_taste.blood`, `ioc_bridges.blood`, `yara_rules.blood`, `sbom_supply.blood`, `entropy_map.blood` | ZIP/APK/JAR, Electron `.asar`, read-only SQLite3, JS/IPC scanner, `binwalk`-style firmware carver, WASM Import/Export decoder, **PCAP/PCAPNG**, `.har` URL attribution, `extract-taste`, Mermaid dependency graph, IOC & crypto constants, **YARA-lite rule engine**, **CycloneDX 1.5 SBOM**, **Entropy Heatmap** |
 | **L2 Security & Oracle** | `clean_room.blood`, `oracle_harden.blood`, `security_checksec.blood` | Default-on Clean Room + `--read-root` boundary, differential `oracle_diff`, `reaproof` leak grader, pure-Blood ELF64 **`checksec`**, PEM/DER/Authenticode/Apple CodeSign detector |
-| **L3–L6 Synthesis, MCP & UI** | `craft_synth.blood`, `builder.blood`, `full_audit.blood`, `report_html.blood`, `engine.blood`, `mcp.blood`, `server.blood`, `ui_html.blood`, `main.blood` | Standalone 7-file **Craft-Anything-in-Blood Engine** (`craft`), unified `full-audit`, standalone HTML & SARIF 2.1.0 reports, 101-tool unified registry across 26 toolsets, MCP 2024-11-05 stdio server, hardened loopback Workbench UI, full CLI |
+| **L3–L6 Synthesis, UI Critic & MCP** | `craft_synth.blood`, `ui_craft_critic.blood`, `builder.blood`, `full_audit.blood`, `report_html.blood`, `engine.blood`, `mcp.blood`, `server.blood`, `ui_html.blood`, `main.blood` | Standalone 7-file **Craft-Anything-in-Blood Engine** (`craft`), pure-Blood **Anti-Slop UI Critic & WCAG 2.1 Design Token Synthesizer** (`ui-audit`, `design-tokens`), unified `full-audit`, standalone HTML & SARIF 2.1.0 reports, 103-tool unified registry across 26 toolsets, MCP 2024-11-05 stdio server, hardened loopback Workbench UI, full CLI |
 
 ## Get started
 
@@ -186,9 +189,9 @@ Run reverse-engineering and reconstruction commands directly:
 
 > [!IMPORTANT]
 > **Release `v4.0.0` (verified on Linux x86_64):**
-> - **46/46 unit & integration tests passing**, `0` lint findings, `0` dead definitions, `0` FFI, `0` unsafe blocks.
-> - **101 tools across 26 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the Apple HIG Workbench UI (`⌘K` Command Palette), powered by 16 first-party pure-Blood packages and native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** (zero Chromium).
-> - Includes the standalone **`craft`** synthesis engine that studies any binary, SQLite DB, bundle, or live URL and compiles a verified 7-file native Blood app (`blueprint.blood`, `ui.blood`, `commands.blood`, `main.blood`).
+> - **47/47 unit & integration tests passing** (including automated Grade A anti-slop self-audit of the Workbench UI), `0` lint findings, `0` dead definitions, `0` FFI, `0` unsafe blocks.
+> - **103 tools across 26 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the Apple HIG Workbench UI (`⌘K` Command Palette), powered by 16 first-party pure-Blood packages and native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** (zero Chromium).
+> - Includes the standalone **`craft`** synthesis engine + **Anti-Slop UI Critic & WCAG 2.1 Design Token Synthesizer** (`ui-audit`, `design-tokens`) so synthesized Blood apps ship with Grade A accessibility, contrast, and typography out of the box.
 > - Inspired by [Craft Anything](https://github.com/storytold/craft-anything) and built natively in [Blood](https://blood-lang.org/).
 
 ## Credits & Built With
@@ -197,7 +200,8 @@ Blood Craft Anything stands on the shoulders of awesome open-source work:
 
 - **[Craft Anything](https://github.com/storytold/craft-anything)** by **ArtCraft / Storytold** — original inspiration for the Clean Room boundary, evidence-first investigation model, and Study → Build → Check workflow.
 - **[Blood](https://blood-lang.org/)** ([`anomalyco/blood`](https://github.com/anomalyco/blood)) by **Anomaly** — the Blood programming language, compiler, design aesthetic (`blood-lang.org`), and official first-party pure-Blood packages used directly in this repository (`binfmt`, `cbor`, `msgpack`, `toml`, `yaml`, `http`, `pdf`, `mermaid`, `regex`, `jwt`, `color`, `xml`).
-- **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** by **Context.dev (`context-dot-dev`)** — the 26 MB zero-Chromium headless browser written from scratch in Blood powering `web-md`, `web-html`, and `web-shot`.
+- **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** by **Context.dev (`context-dot-dev`)** — the 26 MB zero-Chromium headless browser written from scratch in Blood powering `web-md`, `web-html`, `web-shot`, `web-links`, and `web-meta`.
+- **UI/UX & Anti-Slop Design Intelligence Inspirations** (reimplemented natively in pure Blood inside `ui_craft_critic.blood`): [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) (`nextlevelbuilder`), [Impeccable](https://github.com/pbakaus/impeccable) (`pbakaus`), [shadcn/ui](https://github.com/shadcn-ui/ui), [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines), [Open Props](https://github.com/argyleink/open-props), and [axe-core](https://github.com/dequelabs/axe-core).
 - **Optional external RE bridges** (probed on host `PATH` when installed by the user): [Ghidra](https://github.com/NationalSecurityAgency/ghidra) (`analyzeHeadless`) and [Rizin](https://github.com/rizinorg/rizin) / [Radare2](https://github.com/radareorg/radare2).
 
 ## License

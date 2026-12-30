@@ -137,6 +137,8 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "web_blood_metadata", toolset: "web_browser", description: "Extract live page metadata & OpenGraph tags via Blood Browser (zero Chromium)" },
         ToolSpec { id: "binary_strings_stats", toolset: "formats", description: "Classify binary strings into CLI flags, env vars, URLs, paths, and secret suspects (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "core_sarif_export_file", toolset: "harden", description: "One-shot CI SARIF 2.1.0 generator combining YARA-lite and CWE attack-surface findings for a target (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "ui_anti_slop_audit", toolset: "design", description: "Pure-Blood Anti-Slop UI/UX critic, WCAG 2.1 sRGB contrast verifier, and accessibility/performance auditor for HTML/CSS/TSX files or live URLs" },
+        ToolSpec { id: "ui_design_tokens", toolset: "design", description: "Pure-Blood WCAG-AA-verified Design System Token synthesizer (5 curated non-slop archetypes + target color adaptation)" },
     ]
 }
 
@@ -1623,6 +1625,22 @@ pub fn dispatch(
             if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
             let sarif = blood_craft_anything.sarif_audit.generate_target_sarif(arg.path) catch { std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed SARIF export") }
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: sarif }
+        }
+        "ui_anti_slop_audit" => {
+            let arg = std.json.decode<WebUrlArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path or url}") }
+            let t = if !arg.url.trim().is_empty() { arg.url.trim() } else { arg.path.trim() }
+            if !blood_craft_anything.blood_browser.is_valid_http_url(t) {
+                let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, t)
+                if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            }
+            let rep = blood_craft_anything.ui_craft_critic.audit_ui_target(t)
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(rep) }
+        }
+        "ui_design_tokens" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => PathArg { path: "editorial-obsidian" } }
+            let arch = if arg.path.trim().is_empty() { "editorial-obsidian" } else { arg.path.trim() }
+            let pack = blood_craft_anything.ui_craft_critic.synthesize_design_tokens(arch, [])
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(pack) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

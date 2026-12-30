@@ -109,7 +109,7 @@ html, body {
 .stage { padding: 28px 36px 64px; max-width: 1320px; width: 100%; margin: 0 auto; }
 .topbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--rim); }
 .eyebrow { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-hi); margin-bottom: 3px; }
-.topbar h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
+.topbar h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; text-wrap: balance; }
 
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
 .stat {
@@ -258,14 +258,14 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
       <div class="stat"><div class="stat-k">Targets</div><div class="stat-v" id="statTargets">0</div></div>
       <div class="stat"><div class="stat-k">Evidence</div><div class="stat-v" id="statEvidence">0</div></div>
       <div class="stat"><div class="stat-k">Cited Findings</div><div class="stat-v" id="statFindings">0</div></div>
-      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">101</div></div>
+      <div class="stat"><div class="stat-k">Active Tools</div><div class="stat-v" id="statTools">103</div></div>
     </div>
 
     <section class="pane active" id="pane-study">
       <div class="card">
         <div class="card-head">
           <h2>Format-Aware Target Inspection</h2>
-          <span class="muted mono">101 tools · 26 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
+          <span class="muted mono">103 tools · 26 toolsets · 100% Blood + Blood Browser (zero Chromium)</span>
         </div>
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary, .apk, .gguf, .pcap, .asar, or firmware" style="flex:1" aria-label="Target file path">
@@ -282,7 +282,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
         <div id="visualStrip" style="display:none;margin-top:12px;padding:12px 14px;background:var(--recessed);border:1px solid var(--rim);clip-path:var(--cut-sm)"></div>
         <div class="output-shell">
           <div class="output-bar">
-            <span id="triageStatus">READY · Press ⌘K to search any of the 101 tools</span>
+            <span id="triageStatus">READY · Press ⌘K to search any of the 103 tools</span>
             <button class="ghost" id="btnCopyOut" type="button" style="min-height:26px;padding:3px 9px;font-size:10px">COPY JSON</button>
           </div>
           <pre id="triageOut" class="mono output-body">No inspection run yet.</pre>
@@ -395,7 +395,7 @@ const CATEGORIES = {
     ['ZIP/APK', 'archive_zip_list'], ['TAR/CPIO', 'archive_tar_cpio'], ['ASAR', 'archive_asar_show'],
     ['SQLITE PURE', 'sqlite_pure_schema'], ['JS/IPC', 'js_bundle_scan'], ['SOURCEMAP', 'sourcemap_inspect'],
     ['PCAP', 'network_pcap_inspect'], ['CARVE', 'firmware_carve_signatures'], ['TASTE', 'extract_taste'],
-    ['WEB MD', 'web_blood_markdown'], ['WEB HTML', 'web_blood_html'], ['WEB LINKS', 'web_blood_links'], ['WEB META', 'web_blood_metadata'], ['API DISC', 'api_surface_discover'], ['PDF', 'doc_pdf_inspect'], ['AR (.a)', 'archive_ar_list'], ['PROTOBUF', 'wire_protobuf_decode'], ['CBOR', 'wire_cbor_decode'], ['MSGPACK', 'wire_msgpack_decode']
+    ['WEB MD', 'web_blood_markdown'], ['WEB HTML', 'web_blood_html'], ['WEB LINKS', 'web_blood_links'], ['WEB META', 'web_blood_metadata'], ['UI AUDIT', 'ui_anti_slop_audit'], ['TOKENS', 'ui_design_tokens'], ['API DISC', 'api_surface_discover'], ['PDF', 'doc_pdf_inspect'], ['AR (.a)', 'archive_ar_list'], ['PROTOBUF', 'wire_protobuf_decode'], ['CBOR', 'wire_cbor_decode'], ['MSGPACK', 'wire_msgpack_decode']
   ],
   security: [
     ['FULL AUDIT', 'core_full_audit'], ['CHECKSEC', 'binary_checksec'], ['ATTACK MAP', 'attack_surface_map'],
