@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/logo-icon.png" width="112" height="112" alt="Blood Craft Anything emblem: a crimson blood-drop binary crest on a 45-degree chamfered obsidian tile" />
+  <img src="assets/logo-icon.png" width="128" height="128" alt="BloodCraft Anything emblem: terminal ASCII Grim Reaper with a glowing crimson scythe inside a 45-degree chamfered obsidian badge" />
 </p>
 
-<h1 align="center">Blood Craft Anything</h1>
+<h1 align="center">BloodCraft Anything</h1>
 
 <p align="center">
   <b>See how any binary, package, firmware, game or AI model works, then rebuild your own version natively in Blood; an open-source, clean-room reverse-engineering engine in pure Blood.</b><br>
@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <img alt="100% Blood" src="https://img.shields.io/badge/100%25-Blood%20v0.0.26-DC1F3A?style=flat-square">
+  <img alt="100% Blood" src="https://img.shields.io/badge/100%25-Blood%20Latest-DC1F3A?style=flat-square">
   <img alt="104 MCP + CLI Tools" src="https://img.shields.io/badge/tools-104%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
-  <img alt="MCP 2024-11-05" src="https://img.shields.io/badge/MCP-2024--11--05-163020?style=flat-square&color=2E8B57">
+  <img alt="MCP Ready" src="https://img.shields.io/badge/MCP-Ready-163020?style=flat-square&color=2E8B57">
   <img alt="Checksec Grade A" src="https://img.shields.io/badge/checksec-Grade%20A%20(100)-2E8B57?style=flat-square">
   <img alt="Zero Unsafe" src="https://img.shields.io/badge/unsafe-0%20blocks-3a3a3a?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
@@ -64,7 +64,7 @@
 <br>
 
 <a id="vs-craft-anything"></a>
-## Blood Craft Anything vs Original Craft Anything
+## BloodCraft Anything vs Original Craft Anything
 
 Blood Craft Anything is inspired by [Craft Anything](https://github.com/storytold/craft-anything), but built from scratch in [Blood](https://blood-lang.org/) with a different engineering philosophy: **zero-dependency speed, built-in binary security/CI standards, and native Blood reconstruction**.
 
@@ -202,6 +202,7 @@ Blood Craft Anything stands on the shoulders of awesome open-source work:
 - **[Blood](https://blood-lang.org/)** ([`anomalyco/blood`](https://github.com/anomalyco/blood)) by **Anomaly** — the Blood programming language, compiler, design aesthetic (`blood-lang.org`), and official first-party pure-Blood packages used directly in this repository (`binfmt`, `cbor`, `msgpack`, `toml`, `yaml`, `http`, `pdf`, `mermaid`, `regex`, `jwt`, `color`, `xml`).
 - **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** by **Context.dev (`context-dot-dev`)** — the 26 MB zero-Chromium headless browser written from scratch in Blood powering `web-md`, `web-html`, `web-shot`, `web-links`, and `web-meta`.
 - **UI/UX & Anti-Slop Design Intelligence Inspirations** (reimplemented natively in pure Blood inside `ui_craft_critic.blood`): [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) (`nextlevelbuilder`), [Impeccable](https://github.com/pbakaus/impeccable) (`pbakaus`), [shadcn/ui](https://github.com/shadcn-ui/ui), [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines), [Open Props](https://github.com/argyleink/open-props), and [axe-core](https://github.com/dequelabs/axe-core).
+- **ASCII Portrait Emblem Technique**: inspired by [0xSero/ascii-art](https://github.com/0xSero/ascii-art).
 - **Optional external RE bridges** (probed on host `PATH` when installed by the user): [Ghidra](https://github.com/NationalSecurityAgency/ghidra) (`analyzeHeadless`) and [Rizin](https://github.com/rizinorg/rizin) / [Radare2](https://github.com/radareorg/radare2).
 
 ## License
