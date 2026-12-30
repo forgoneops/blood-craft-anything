@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.2.0"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -10,6 +10,7 @@ priv struct CliConfig {
     deep_mode: bool
     all_tools: bool
     read_root: str
+    agent_cli: str
     arg1: str
     arg2: str
 }
@@ -35,13 +36,18 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let deep_mode = false
     let all_tools = false
     let read_root = ""
+    let agent_cli = ""
     let arg1 = ""
     let arg2 = ""
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
+        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "elf-sections" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
             command = a.clone()
+        } else if a == "--agent" {
+            if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
+            i += 1
+            agent_cli = args[i].clone()
         } else if a == "--deep" {
             deep_mode = true
         } else if a == "--all-tools" {
@@ -71,7 +77,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
         }
         i += 1
     }
-    CliConfig { command, port, data_dir, deep_mode, all_tools, read_root, arg1, arg2 }
+    CliConfig { command, port, data_dir, deep_mode, all_tools, read_root, agent_cli, arg1, arg2 }
 }
 
 pub fn main() -> u8 {
@@ -93,7 +99,49 @@ pub fn main() -> u8 {
                 0u8
             }
             "--help" | "-h" => {
-                std.sys.Stdio.write_out("blood-craft-anything ${VERSION}\nUsage: blood-craft-anything [serve|mcp|triage FILE|strings FILE [QUERY]|compare LEFT RIGHT|rebuild-check ORIG REBUILT|build-blood TARGET OUT_DIR|doctor|version] [--deep] [--all-tools] [--read-root DIR] [--port N] [--data-dir DIR]\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("blood-craft-anything ${VERSION}\nUsage: blood-craft-anything [serve|mcp|triage|strings|elf-sections|symbols|disasm|zip|asar|sqlite|js-scan|compare|rebuild-check|build-blood|doctor|version] [--deep] [--all-tools] [--agent claude|codex|grok] [--read-root DIR] [--port N]\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "elf-sections" => {
+                let rep = blood_craft_anything.native_re.inspect_elf64_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.is_elf64 { 0u8 } else { 1u8 }
+            }
+            "symbols" => {
+                let rep = blood_craft_anything.native_re.extract_native_symbols(cfg.arg1, cfg.arg2, 120)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "disasm" => {
+                let rep = blood_craft_anything.native_re.disassemble_function(cfg.arg1, cfg.arg2)
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "zip" => {
+                let rep = blood_craft_anything.archives_db.inspect_zip_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "asar" => {
+                let rep = blood_craft_anything.archives_db.inspect_asar_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "sqlite" => {
+                let rep = blood_craft_anything.archives_db.inspect_sqlite_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+            "js-scan" => {
+                let rep = blood_craft_anything.js_web.scan_js_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
+                let enc = std.json.encode(rep)
+                std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "build-blood" => {
@@ -102,6 +150,7 @@ pub fn main() -> u8 {
                     target_path: cfg.arg1.clone(),
                     out_dir: cfg.arg2.clone(),
                     project_name: "",
+                    agent_cli: cfg.agent_cli.clone(),
                     run_build: true,
                 }, eng.investigation)
                 let enc = std.json.encode(res)

@@ -1,0 +1,174 @@
+namespace blood_craft_anything.archives_db
+
+@derive(std.Json, Eq, Show)
+pub struct ArchiveEntry {
+    pub name: str
+    pub compressed_size: u64 = 0
+    pub uncompressed_size: u64 = 0
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ZipReport {
+    pub path: str
+    pub is_apk: bool
+    pub entry_count: u64
+    pub entries: Vec<ArchiveEntry> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct AsarReport {
+    pub path: str
+    pub ok: bool
+    pub header_bytes: u64 = 0
+    pub header_json_preview: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SqliteReport {
+    pub path: str
+    pub ok: bool
+    pub page_size: u64 = 0
+    pub tables: Vec<str> = []
+    pub schema_preview: str = ""
+}
+
+priv fn u16_le(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    data[off].to_u64() | (data[off + 1].to_u64() << 8)
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+/// Pure-Blood ZIP / APK / JAR / IPA local file header scanner (zero external tools).
+pub fn list_zip_bytes(path: str, data: [u8], max_entries: u64) -> ZipReport {
+    let cap = if max_entries == 0 || max_entries > 500 { 150 } else { max_entries }
+    let entries: Vec<ArchiveEntry> = []
+    let is_apk = false
+    let pos: u64 = 0
+    while pos + 30 <= data.len() {
+        if data[pos] == 'P' && data[pos + 1] == 'K' && data[pos + 2] == 3 && data[pos + 3] == 4 {
+            let comp = u32_le(data, pos + 18)
+            let uncomp = u32_le(data, pos + 22)
+            let name_len = u16_le(data, pos + 26)
+            let extra_len = u16_le(data, pos + 28)
+            let name_start = pos + 30
+            if name_start + name_len > data.len() { break }
+            let name = std.text.from_utf8_slice(data[name_start..(name_start + name_len)]) catch { std.Malformed { .. } => "<non-utf8>" }
+            if name == "AndroidManifest.xml" || name == "classes.dex" { is_apk = true }
+            if entries.len() < cap {
+                entries.push(ArchiveEntry { name, compressed_size: comp, uncompressed_size: uncomp })
+            }
+            let advance = 30 + name_len + extra_len + comp
+            pos += if advance > 0 { advance } else { 30 }
+        } else {
+            pos += 1
+        }
+    }
+    ZipReport { path: path.clone(), is_apk, entry_count: entries.len(), entries }
+}
+
+pub fn inspect_zip_file(path: str) -> ZipReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 33_554_432)?
+    list_zip_bytes(path, raw.view_of(), 200)
+}
+
+/// Pure-Blood Electron `.asar` header parser (reads Chromium Pickle u32 lengths + JSON file tree).
+pub fn inspect_asar_bytes(path: str, data: [u8]) -> AsarReport {
+    if data.len() < 16 || u32_le(data, 0) != 4 {
+        return AsarReport { path: path.clone(), ok: false }
+    }
+    let json_len = u32_le(data, 12)
+    if json_len == 0 || 16 + json_len > data.len() {
+        return AsarReport { path: path.clone(), ok: false }
+    }
+    let preview_len = if json_len > 4096 { 4096 } else { json_len }
+    let preview = match (try std.text.from_utf8_slice(data[16..(16 + preview_len)])) {
+        .Ok(s) => s
+        .Err(_) => return AsarReport { path: path.clone(), ok: false, header_bytes: json_len }
+    }
+    AsarReport { path: path.clone(), ok: !preview.is_empty(), header_bytes: json_len, header_json_preview: preview }
+}
+
+pub fn inspect_asar_file(path: str) -> AsarReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    inspect_asar_bytes(path, raw.view_of())
+}
+
+/// Inspects a SQLite3 database header + read-only `.tables` and `.schema` via `sqlite3`.
+pub fn inspect_sqlite_file(path: str) -> SqliteReport needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 100)?
+    let slice = raw.view_of()
+    if slice.len() < 18 {
+        return SqliteReport { path: path.clone(), ok: false }
+    }
+    let page_sz = (slice[16].to_u64() << 8) | slice[17].to_u64()
+    let real_page = if page_sz == 1 { 65536 } else { page_sz }
+
+    let tables: Vec<str> = []
+    let t_cmd = std.sys.Command {
+        program: "sqlite3",
+        args: ["-readonly", path.clone(), ".tables"],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 8_000_000_000,
+    }
+    if (try std.sys.Process.run_status(t_cmd)) is .Ok(out) {
+        if out.status is .Code { code: 0 } {
+            for tok in out.stdout.split(" ") {
+                let clean = tok.trim()
+                if !clean.is_empty() { tables.push(clean) }
+            }
+        }
+    }
+    let schema = ""
+    let s_cmd = std.sys.Command {
+        program: "sqlite3",
+        args: ["-readonly", path.clone(), ".schema"],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 8_000_000_000,
+    }
+    if (try std.sys.Process.run_status(s_cmd)) is .Ok(out) {
+        if out.status is .Code { code: 0 } {
+            let txt = out.stdout.trim()
+            schema = if txt.len() > 2048 {
+                let v: view str = txt[0..2048]
+                v.to_owned()
+            } else { txt }
+        }
+    }
+    SqliteReport { path: path.clone(), ok: true, page_size: real_page, tables, schema_preview: schema }
+}
+
+test "archives_db parses ZIP/APK entries and Electron ASAR header" {
+    // Minimal ZIP local file header for "AndroidManifest.xml"
+    let z = std.bytes.Bytes.new()
+    z.push_bytes(['P', 'K', 3, 4])
+    for _ in 0..14 { z.push_byte(0) }
+    z.push_u32_le(0)
+    z.push_u32_le(0)
+    z.push_u16_le(19)
+    z.push_u16_le(0)
+    z.push_str("AndroidManifest.xml")
+    let zr = list_zip_bytes("/demo.apk", z.view_of(), 20)
+    assert zr.is_apk && zr.entry_count == 1 && zr.entries[0].name == "AndroidManifest.xml"
+
+    // Minimal Electron ASAR header
+    let a = std.bytes.Bytes.new()
+    let hdr = r#"{"files":{"index.js":{"size":42}}}"#
+    a.push_u32_le(4)
+    a.push_u32_le((hdr.len() + 8).to_u32())
+    a.push_u32_le((hdr.len() + 4).to_u32())
+    a.push_u32_le(hdr.len().to_u32())
+    a.push_str(hdr)
+    let ar = inspect_asar_bytes("/app.asar", a.view_of())
+    assert ar.ok && ar.header_json_preview.contains("index.js")
+}

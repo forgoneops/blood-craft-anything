@@ -85,7 +85,13 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
         <div class="card-head"><h2>Format-Aware Target Triage</h2><span class="muted">ELF · PE · Mach-O · WASM · APK · ASAR · SQLite</span></div>
         <div class="row">
           <input id="triagePath" placeholder="/path/to/binary_or_package" style="flex:1">
-          <button class="primary" id="btnTriage">TRIAGE TARGET</button>
+          <button class="primary" id="btnTriage">TRIAGE</button>
+          <button class="ghost" id="btnElfSec">ELF SECTIONS</button>
+          <button class="ghost" id="btnSymbols">SYMBOLS</button>
+          <button class="ghost" id="btnZip">ZIP/APK</button>
+          <button class="ghost" id="btnAsar">ASAR</button>
+          <button class="ghost" id="btnSqlite">SQLITE</button>
+          <button class="ghost" id="btnJsScan">JS/IPC</button>
         </div>
         <div id="triageOut" class="mono muted" style="margin-top:12px"></div>
       </div>
@@ -124,7 +130,8 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
         <div class="row">
           <input id="bldTarget" placeholder="/path/to/studied/target" style="flex:1">
           <input id="bldOut" placeholder="/path/to/output/blood-project" style="flex:1">
-          <input id="bldName" placeholder="project_name" style="width:160px">
+          <input id="bldName" placeholder="project_name" style="width:140px">
+          <select id="bldAgent"><option value="">Scaffold Only</option><option value="grok">Agent: Grok</option><option value="claude">Agent: Claude</option><option value="codex">Agent: Codex</option></select>
           <button class="primary" id="btnBuildBlood">BUILD IN BLOOD</button>
         </div>
         <div id="bldOutLog" class="mono muted" style="margin-top:12px"></div>
@@ -206,6 +213,12 @@ document.getElementById('btnTriage').onclick = async () => {
   const r = await callTool('core_target_open', { path: document.getElementById('triagePath').value.trim() });
   document.getElementById('triageOut').textContent = r.payload_json; refresh();
 };
+for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan']]) {
+  document.getElementById(btnId).onclick = async () => {
+    const r = await callTool(toolId, { path: document.getElementById('triagePath').value.trim() });
+    document.getElementById('triageOut').textContent = r.payload_json; refresh();
+  };
+}
 document.getElementById('btnStrSearch').onclick = async () => {
   const r = await callTool('core_feature_find', { path: document.getElementById('strPath').value.trim(), query: document.getElementById('strQuery').value.trim(), offset: 0, limit: 25 });
   document.getElementById('strOut').textContent = r.payload_json; refresh();
@@ -220,6 +233,7 @@ document.getElementById('btnBuildBlood').onclick = async () => {
     target_path: document.getElementById('bldTarget').value.trim(),
     out_dir: document.getElementById('bldOut').value.trim(),
     project_name: document.getElementById('bldName').value.trim(),
+    agent_cli: document.getElementById('bldAgent').value,
     run_build: true
   });
   document.getElementById('bldOutLog').textContent = r.payload_json; refresh();

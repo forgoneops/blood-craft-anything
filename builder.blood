@@ -5,6 +5,7 @@ pub struct BuildBloodRequest {
     pub target_path: str
     pub out_dir: str
     pub project_name: str = ""
+    pub agent_cli: str = ""
     pub run_build: bool = true
 }
 
@@ -167,6 +168,18 @@ pub fn scaffold_and_build_blood(
     }
 
     let blood_bin = find_blood_bin()
+    let agent_log = ""
+    let ag = std.text.ascii_lower_str(req.agent_cli.trim())
+    if ag == "claude" || ag == "codex" || ag == "grok" {
+        let prompt = "Read SPEC.md and main.blood in this directory and expand main.blood into a clean, idiomatic Blood v0.0.26 implementation matching the clean-room spec. Keep blood check and blood test green."
+        let (prog, a_args): (str, Vec<str>) = match ag {
+            "codex" => ("codex", ["exec", prompt])
+            "grok" => ("grok", ["-p", prompt])
+            _ => ("claude", ["-p", prompt])
+        }
+        let (_, alog) = run_blood_step(prog, a_args, out_dir)
+        agent_log = "agent(${ag}): ${alog}\n"
+    }
     let (chk_ok, chk_log) = run_blood_step(blood_bin, ["check"], out_dir)
     let (tst_ok, tst_log) = if chk_ok { run_blood_step(blood_bin, ["test"], out_dir) } else { (false, "skipped") }
     let (bld_ok, bld_log) = if tst_ok { run_blood_step(blood_bin, ["build", "-o", bin_path.clone()], out_dir) } else { (false, "skipped") }
@@ -186,7 +199,7 @@ pub fn scaffold_and_build_blood(
         check_ok: chk_ok,
         test_ok: tst_ok,
         build_ok: bld_ok,
-        build_log: "check: ${chk_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
+        build_log: "${agent_log}check: ${chk_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
         parity_percent: parity,
     }
 }

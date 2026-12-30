@@ -1,0 +1,277 @@
+namespace blood_craft_anything.native_re
+
+@derive(std.Json, Eq, Show)
+pub struct ElfSection {
+    pub index: u64
+    pub name: str
+    pub sh_type: u64
+    pub flags: str
+    pub addr: u64
+    pub offset: u64
+    pub size: u64
+    pub entropy_milli: u64
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ElfLayoutReport {
+    pub path: str
+    pub is_elf64: bool
+    pub entry_point: u64
+    pub section_count: u64
+    pub sections: Vec<ElfSection> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct NativeSymbolsReport {
+    pub path: str
+    pub ok: bool
+    pub symbol_count: u64
+    pub dynamic_libs: Vec<str> = []
+    pub symbols: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct FunctionDisasmReport {
+    pub path: str
+    pub symbol: str
+    pub ok: bool
+    pub lines: Vec<str> = []
+    pub detail: str = ""
+}
+
+priv fn u16_le(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    data[off].to_u64() | (data[off + 1].to_u64() << 8)
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn u64_le(data: [u8], off: u64) -> u64 {
+    if off + 8 > data.len() { return 0 }
+    u32_le(data, off) | (u32_le(data, off + 4) << 32)
+}
+
+priv fn read_cstr(data: [u8], off: u64, limit: u64) -> str {
+    if off >= data.len() { return "" }
+    let out = std.bytes.Bytes.new()
+    let end = if off + limit > data.len() { data.len() } else { off + limit }
+    for i in off..end {
+        let b = data[i]
+        if b == 0 { break }
+        if b >= 32 && b <= 126 { out.push_byte(b) }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn elf_flags_str(flags: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    if (flags & 1) != 0 { out.push_byte('W') }
+    if (flags & 2) != 0 { out.push_byte('A') }
+    if (flags & 4) != 0 { out.push_byte('X') }
+    if out.is_empty() { "-" } else { out.to_str() ?? "-" }
+}
+
+/// Pure-Blood ELF64 section header table parser (reads `.shstrtab` names, addresses, flags, and per-section entropy).
+pub fn parse_elf64_bytes(path: str, data: [u8]) -> ElfLayoutReport {
+    if data.len() < 64 || data[0] != 0x7f || data[1] != 'E' || data[2] != 'L' || data[3] != 'F' || data[4] != 2 || data[5] != 1 {
+        return ElfLayoutReport { path: path.clone(), is_elf64: false, entry_point: 0, section_count: 0 }
+    }
+    let e_entry = u64_le(data, 24)
+    let e_shoff = u64_le(data, 40)
+    let e_shentsize = u16_le(data, 58)
+    let e_shnum = u16_le(data, 60)
+    let e_shstrndx = u16_le(data, 62)
+
+    if e_shoff == 0 || e_shentsize < 64 || e_shnum == 0 || e_shnum > 4096 {
+        return ElfLayoutReport { path: path.clone(), is_elf64: true, entry_point: e_entry, section_count: e_shnum }
+    }
+    let strtab_off: u64 = if e_shstrndx < e_shnum {
+        let hdr = e_shoff + e_shstrndx * e_shentsize
+        if hdr + 64 <= data.len() { u64_le(data, hdr + 24) } else { 0 }
+    } else { 0 }
+
+    let secs: Vec<ElfSection> = []
+    for i in 0..e_shnum {
+        let hdr = e_shoff + i * e_shentsize
+        if hdr + 64 > data.len() { break }
+        let sh_name = u32_le(data, hdr)
+        let sh_type = u32_le(data, hdr + 4)
+        let sh_flags = u64_le(data, hdr + 8)
+        let sh_addr = u64_le(data, hdr + 16)
+        let sh_offset = u64_le(data, hdr + 24)
+        let sh_size = u64_le(data, hdr + 32)
+        let name = if strtab_off > 0 && strtab_off + sh_name < data.len() {
+            read_cstr(data, strtab_off + sh_name, 64)
+        } else { "" }
+        let ent: u64 = if sh_type != 8 && sh_size > 0 && sh_offset < data.len() {
+            let max_end = if sh_offset + sh_size > data.len() { data.len() } else { sh_offset + sh_size }
+            let slice_end = if max_end - sh_offset > 65_536 { sh_offset + 65_536 } else { max_end }
+            blood_craft_anything.formats.compute_entropy_milli(data[sh_offset..slice_end])
+        } else { 0 }
+        secs.push(ElfSection {
+            index: i,
+            name,
+            sh_type,
+            flags: elf_flags_str(sh_flags),
+            addr: sh_addr,
+            offset: sh_offset,
+            size: sh_size,
+            entropy_milli: ent,
+        })
+    }
+    ElfLayoutReport {
+        path: path.clone(),
+        is_elf64: true,
+        entry_point: e_entry,
+        section_count: secs.len(),
+        sections: secs,
+    }
+}
+
+pub fn inspect_elf64_file(path: str) -> ElfLayoutReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 33_554_432)?
+    parse_elf64_bytes(path, raw.view_of())
+}
+
+/// Extracts dynamic libraries (`readelf -d`) and demangled symbols (`nm -C` / `nm -D -C`) from native binaries.
+pub fn extract_native_symbols(path: str, filter: str, max_syms: u64) -> NativeSymbolsReport needs { std.sys.Process } {
+    let cap = if max_syms == 0 || max_syms > 500 { 120 } else { max_syms }
+    let q = std.text.ascii_lower_str(filter.trim())
+    let libs: Vec<str> = []
+    let r_cmd = std.sys.Command {
+        program: "readelf",
+        args: ["-d", path.clone()],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 10_000_000_000,
+    }
+    if (try std.sys.Process.run_status(r_cmd)) is .Ok(out) {
+        if out.status is .Code { code: 0 } {
+            for line in out.stdout.lines() {
+                if line.contains("(NEEDED)") {
+                    libs.push(line.trim())
+                }
+            }
+        }
+    }
+    let syms: Vec<str> = []
+    let nm_cmd = std.sys.Command {
+        program: "nm",
+        args: ["-C", "--defined-only", path.clone()],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 10_000_000_000,
+    }
+    let ok = false
+    if (try std.sys.Process.run_status(nm_cmd)) is .Ok(out) {
+        if out.status is .Code { code: 0 } {
+            ok = true
+            for line in out.stdout.lines() {
+                let t = line.trim()
+                if t.is_empty() { continue }
+                if q.is_empty() || std.text.ascii_lower_str(t).contains(q) {
+                    syms.push(t)
+                    if syms.len() >= cap { break }
+                }
+            }
+        }
+    }
+    if syms.is_empty() {
+        let nmd = std.sys.Command {
+            program: "nm",
+            args: ["-D", "-C", path.clone()],
+            cwd: "",
+            stdout: .Capture,
+            stderr: .Capture,
+            timeout_ns: 10_000_000_000,
+        }
+        if (try std.sys.Process.run_status(nmd)) is .Ok(out) {
+            if out.status is .Code { code: 0 } {
+                ok = true
+                for line in out.stdout.lines() {
+                    let t = line.trim()
+                    if t.is_empty() { continue }
+                    if q.is_empty() || std.text.ascii_lower_str(t).contains(q) {
+                        syms.push(t)
+                        if syms.len() >= cap { break }
+                    }
+                }
+            }
+        }
+    }
+    NativeSymbolsReport { path: path.clone(), ok, symbol_count: syms.len(), dynamic_libs: libs, symbols: syms }
+}
+
+/// Disassembles a specific symbol via `objdump -d -C --disassemble=<symbol>` (bounded to 120 instructions).
+pub fn disassemble_function(path: str, symbol: str) -> FunctionDisasmReport needs { std.sys.Process } {
+    let sym = symbol.trim()
+    if sym.is_empty() {
+        return FunctionDisasmReport { path: path.clone(), symbol: "", ok: false, detail: "symbol_required" }
+    }
+    let cmd = std.sys.Command {
+        program: "objdump",
+        args: ["-d", "-C", "--disassemble=${sym}", path.clone()],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 15_000_000_000,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) if out.status is .Code { code: 0 } => {
+            let lines: Vec<str> = []
+            for line in out.stdout.lines() {
+                let t = line.trim()
+                if t.is_empty() { continue }
+                lines.push(t)
+                if lines.len() >= 120 { break }
+            }
+            FunctionDisasmReport {
+                path: path.clone(),
+                symbol: sym,
+                ok: !lines.is_empty(),
+                lines,
+                detail: if lines.is_empty() { "symbol_not_found" } else { "ok" },
+            }
+        }
+        .Ok(out) => FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: out.stderr.trim() }
+        .Err(_) => FunctionDisasmReport { path: path.clone(), symbol: sym, ok: false, detail: "objdump_spawn_failed" }
+    }
+}
+
+test "native_re parses synthetic ELF64 section headers and runs symbol/disasm hooks" {
+    // Construct a minimal 192-byte ELF64 LE with 2 section headers (null + .shstrtab)
+    let buf: Vec<u8> = Vec.filled(256, 0)
+    buf[0] = 0x7f; buf[1] = 'E'; buf[2] = 'L'; buf[3] = 'F'; buf[4] = 2; buf[5] = 1; buf[6] = 1
+    // e_entry = 0x401000
+    buf[24] = 0x00; buf[25] = 0x10; buf[26] = 0x40
+    // e_shoff = 64
+    buf[40] = 64
+    // e_shentsize = 64, e_shnum = 2, e_shstrndx = 1
+    buf[58] = 64; buf[60] = 2; buf[62] = 1
+    // Section 1 (.shstrtab) header at offset 128: sh_name=1, sh_type=3, sh_offset=192, sh_size=16
+    buf[128] = 1; buf[132] = 3; buf[152] = 192; buf[160] = 16
+    // String table at offset 192: "\0.shstrtab\0"
+    let st = std.bytes.of_str(".shstrtab")
+    for i in 0..st.len() { buf[193 + i] = st[i] }
+
+    let rep = parse_elf64_bytes("/fake.elf", buf.view_of())
+    assert rep.is_elf64
+    assert rep.entry_point == 0x401000
+    assert rep.section_count == 2
+    assert rep.sections[1].name == ".shstrtab"
+
+    provide { std.sys.Process.Test } {
+        let s = extract_native_symbols("/fake.elf", "", 10)
+        assert s.ok
+        let d = disassemble_function("/fake.elf", "main")
+        assert d.symbol == "main"
+    }
+}

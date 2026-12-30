@@ -1,0 +1,90 @@
+namespace blood_craft_anything.js_web
+
+@derive(std.Json, Eq, Show)
+pub struct JsAnalysisReport {
+    pub path: str
+    pub size_bytes: u64
+    pub endpoints: Vec<str> = []
+    pub ipc_channels: Vec<str> = []
+    pub secret_suspects: Vec<str> = []
+}
+
+priv fn extract_quoted_after(line: str, marker: str) -> Option<str> {
+    let idx = line.find(marker) catch { std.NotFound => return .None }
+    let after = idx + marker.len()
+    let pos = after
+    while pos < line.len() {
+        let b = line.byte(pos)
+        if b == '"' || b == '\'' || b == '`' {
+            let quote = b
+            let start = pos + 1
+            let end = start
+            while end < line.len() && line.byte(end) != quote {
+                end += 1
+            }
+            if end > start && end < line.len() {
+                let v: view str = line[start..end]
+                return .Some(v.to_owned().trim())
+            }
+            return .None
+        }
+        pos += 1
+    }
+    .None
+}
+
+/// Scans JS/TS/HTML/Electron bundles for API endpoints, Electron IPC channels, and hardcoded secrets.
+pub fn scan_js_text(path: str, text: str) -> JsAnalysisReport {
+    let endpoints: Vec<str> = []
+    let ipc: Vec<str> = []
+    let secrets: Vec<str> = []
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.is_empty() { continue }
+        for m in ["fetch(", "axios.get(", "axios.post(", "WebSocket("] {
+            if extract_quoted_after(line, m) is .Some(val) {
+                if !val.is_empty() && !endpoints.contains(val) && endpoints.len() < 60 {
+                    endpoints.push(val)
+                }
+            }
+        }
+        for im in ["ipcRenderer.invoke(", "ipcRenderer.send(", "ipcMain.handle(", "ipcMain.on("] {
+            if extract_quoted_after(line, im) is .Some(ch) {
+                if !ch.is_empty() && !ipc.contains(ch) && ipc.len() < 60 {
+                    ipc.push(ch)
+                }
+            }
+        }
+        if line.contains("sk-") || line.contains("ghp_") || line.contains("AIza") || line.contains("PRIVATE KEY") {
+            let preview = if line.len() > 80 {
+                let v: view str = line[0..80]
+                v.to_owned()
+            } else { line.clone() }
+            if secrets.len() < 20 { secrets.push(preview) }
+        }
+    }
+    JsAnalysisReport {
+        path: path.clone(),
+        size_bytes: text.len(),
+        endpoints,
+        ipc_channels: ipc,
+        secret_suspects: secrets,
+    }
+}
+
+pub fn scan_js_file(path: str) -> JsAnalysisReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    let txt = match (try raw.to_str()) {
+        .Ok(s) => s
+        .Err(_) => return JsAnalysisReport { path: path.clone(), size_bytes: raw.len() }
+    }
+    scan_js_text(path, txt)
+}
+
+test "js_web extracts fetch endpoints, Electron IPC channels, and secret suspects" {
+    let src = "fetch('https://api.app.dev/v2/users');\nipcRenderer.invoke('vault:unlock');\nconst k = 'sk-live-1234567890';\n"
+    let rep = scan_js_text("/bundle.js", src)
+    assert rep.endpoints.len() == 1 && rep.endpoints[0] == "https://api.app.dev/v2/users"
+    assert rep.ipc_channels.len() == 1 && rep.ipc_channels[0] == "vault:unlock"
+    assert rep.secret_suspects.len() == 1
+}

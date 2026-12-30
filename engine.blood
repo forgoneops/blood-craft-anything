@@ -52,6 +52,13 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "core_target_open", toolset: "core", description: "Register and triage a target file (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "core_target_triage", toolset: "formats", description: "Run format-aware magic, entropy, and string triage (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "core_feature_find", toolset: "native", description: "Paged string/feature search with explicit byte coverage (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_elf_sections", toolset: "native", description: "Pure-Blood ELF64 section header table, flags, and per-section entropy parser (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_symbols", toolset: "native", description: "Extract dynamic libraries (NEEDED) and demangled native symbols (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_function_study", toolset: "native", description: "Disassemble a named native symbol via objdump (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "archive_zip_list", toolset: "archives", description: "Pure-Blood ZIP / Android APK / JAR / IPA entry scanner (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "archive_asar_show", toolset: "archives", description: "Pure-Blood Electron .asar Pickle header & JSON tree reader (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "database_sqlite_inspect", toolset: "archives", description: "Read-only SQLite3 page size, tables, and schema inspector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "js_bundle_scan", toolset: "js", description: "Scan JS/TS/HTML/Electron bundles for fetch/WS endpoints, IPC channels, and secrets (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "core_archives_compare", toolset: "compare", description: "Compare two binaries/files for format, entropy, and string deltas (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "rebuild_check", toolset: "rebuild", description: "Compare rebuilt artifact against original target for parity & gaps (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "craft_build_blood", toolset: "blood_builder", description: "Scaffold, test, and compile a native Blood reconstruction from a studied target (requires Deep mode)", requires_deep: true },
@@ -70,6 +77,8 @@ pub fn init_engine(
     if enable_all {
         let _ = ts.insert("formats")
         let _ = ts.insert("native")
+        let _ = ts.insert("archives")
+        let _ = ts.insert("js")
         let _ = ts.insert("compare")
         let _ = ts.insert("rebuild")
         let _ = ts.insert("blood_builder")
@@ -87,7 +96,9 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
     let defs: Vec<(str, str)> = [
         ("core", "Durable working memory: brief, plan, hypotheses, findings, unknowns, handoff, report"),
         ("formats", "Format-aware magic header, ELF/PE/Mach-O/WASM/APK/ASAR/SQLite & entropy triage"),
-        ("native", "Paged string/feature search with explicit byte coverage"),
+        ("native", "ELF64 section headers, dynamic libs, demangled symbols, disassembly, and paged string search"),
+        ("archives", "Pure-Blood ZIP/APK/JAR scanner, Electron .asar tree reader, and read-only SQLite3 schema inspector"),
+        ("js", "JavaScript/TypeScript/Electron API endpoint, IPC channel, and secret scanner"),
         ("compare", "Two-target binary/archive fingerprint, entropy, and string diffing"),
         ("rebuild", "Original-vs-rebuilt parity scoring and missing feature detection"),
         ("blood_builder", "Study -> Build in Blood: generates, tests, and compiles a native Blood reconstruction project"),
@@ -121,7 +132,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "compare" || n == "rebuild" || n == "blood_builder"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -132,6 +143,12 @@ priv struct PathArg { path: str = "" }
 
 @derive(std.Json)
 priv struct ToolsetArg { name: str = "" }
+
+@derive(std.Json)
+priv struct SymbolArg { path: str = "", filter: str = "", max_syms: u64 = 120 }
+
+@derive(std.Json)
+priv struct DisasmArg { path: str = "", symbol: str = "" }
 
 @derive(std.Json)
 priv struct FeatureFindArg { path: str = "", query: str = "", offset: u64 = 0, limit: u64 = 25 }
@@ -376,6 +393,114 @@ pub fn dispatch(
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
             let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rc) }
+        }
+        "native_elf_sections" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.native_re.inspect_elf64_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading ELF64 '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "ELF64 sections=${rep.section_count}, entry=0x${rep.entry_point}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_elf64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_symbols" => {
+            let arg = std.json.decode<SymbolArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, filter}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.native_re.extract_native_symbols(arg.path, arg.filter, arg.max_syms)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "native_symbols: ${rep.symbol_count} symbols, ${rep.dynamic_libs.len()} dynamic libs",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_function_study" => {
+            let arg = std.json.decode<DisasmArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path, symbol}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.native_re.disassemble_function(arg.path, arg.symbol)
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "disasm '${rep.symbol}': ${rep.lines.len()} instruction lines",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "archive_zip_list" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.archives_db.inspect_zip_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading ZIP/APK '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "zip/apk entries=${rep.entry_count}, is_apk=${rep.is_apk}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "archive_asar_show" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.archives_db.inspect_asar_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading ASAR '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "asar header=${rep.header_bytes}B, ok=${rep.ok}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "database_sqlite_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.archives_db.inspect_sqlite_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading SQLite '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "sqlite page=${rep.page_size}B, tables=${rep.tables.len()}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "js_bundle_scan" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.js_web.scan_js_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading JS '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "js_scan: ${rep.endpoints.len()} endpoints, ${rep.ipc_channels.len()} IPC channels, ${rep.secret_suspects.len()} secrets",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "craft_build_blood" => {
             let arg = std.json.decode<blood_craft_anything.builder.BuildBloodRequest>(args_json) catch {
