@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://bloodfolio.com/projects/forgoneops/blood-craft-anything/"><img alt="BloodFolio — Built with Blood" src="https://bloodfolio.com/badge.svg"></a>
   <img alt="100% Blood" src="https://img.shields.io/badge/100%25-Blood%20Latest-DC1F3A?style=flat-square">
   <img alt="104 MCP + CLI Tools" src="https://img.shields.io/badge/tools-104%20MCP%20%2B%20CLI-090909?style=flat-square&labelColor=80031F">
   <img alt="MCP Ready" src="https://img.shields.io/badge/MCP-Ready-163020?style=flat-square&color=2E8B57">
