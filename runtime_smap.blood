@@ -1,0 +1,202 @@
+namespace blood_craft_anything.runtime_smap
+
+@derive(std.Json, Eq, Show)
+pub struct RuntimeFingerprintReport {
+    pub path: str
+    pub detected_runtimes: Vec<str> = []
+    pub electron_fuses_found: bool = false
+    pub notes: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SourceMapReport {
+    pub path: str
+    pub is_sourcemap: bool
+    pub version: u64 = 0
+    pub source_count: u64 = 0
+    pub has_sources_content: bool = false
+    pub sample_sources: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct BplistReport {
+    pub path: str
+    pub is_bplist: bool
+    pub version: str = ""
+    pub object_count: u64 = 0
+    pub offset_int_size: u64 = 0
+    pub object_ref_size: u64 = 0
+}
+
+priv fn contains_ascii(hay: [u8], needle: str) -> bool {
+    let n = needle.len()
+    if n == 0 || n > hay.len() { return false }
+    let first = needle.byte(0)
+    let limit = hay.len() - n + 1
+    let i: u64 = 0
+    while i < limit {
+        if hay[i] == first {
+            let matched = for j in 1..n {
+                if hay[i + j] != needle.byte(j) { break false }
+            } else { true }
+            if matched { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn u64_be(data: [u8], off: u64) -> u64 {
+    if off + 8 > data.len() { return 0 }
+    (data[off].to_u64() << 56)
+        | (data[off + 1].to_u64() << 48)
+        | (data[off + 2].to_u64() << 40)
+        | (data[off + 3].to_u64() << 32)
+        | (data[off + 4].to_u64() << 24)
+        | (data[off + 5].to_u64() << 16)
+        | (data[off + 6].to_u64() << 8)
+        | data[off + 7].to_u64()
+}
+
+/// Pure-Blood runtime & packer fingerprinter:
+/// detects Go, Rust, Blood, Swift, Bun SEA, Node SEA, PyInstaller, UPX, and Electron Fuses.
+pub fn fingerprint_runtime_bytes(path: str, data: [u8]) -> RuntimeFingerprintReport {
+    let rts: Vec<str> = []
+    let notes: Vec<str> = []
+    let fuses = false
+
+    if contains_ascii(data, "Go buildinf:") || contains_ascii(data, "runtime.gopanic") {
+        rts.push("Go")
+        notes.push("Go runtime metadata / buildinfo detected")
+    }
+    if contains_ascii(data, "rustc/") || contains_ascii(data, "rust_begin_unwind") {
+        rts.push("Rust")
+        notes.push("Rust standard library / rustc signature detected")
+    }
+    if contains_ascii(data, "blood_craft_anything") || contains_ascii(data, "__blood_") {
+        rts.push("Blood")
+        notes.push("Blood native runtime signature detected")
+    }
+    if contains_ascii(data, "swift_allocObject") || contains_ascii(data, "$$s") {
+        rts.push("Swift")
+    }
+    if contains_ascii(data, "---- Bun! ----") {
+        rts.push("Bun-Standalone")
+        notes.push("Bun single-file executable trailer detected")
+    }
+    if contains_ascii(data, "NODE_SEA_BLOB") || contains_ascii(data, "NODE_SEA_FUSE_") {
+        rts.push("Node-SEA")
+        notes.push("Node.js Single Executable Application fuse/blob detected")
+    }
+    if contains_ascii(data, "MEI\x0c\x0b\x0a\x0b\x0e") || contains_ascii(data, "PYZ-00.pyz") {
+        rts.push("PyInstaller")
+        notes.push("PyInstaller bundled Python archive detected")
+    }
+    if contains_ascii(data, "UPX0") && contains_ascii(data, "UPX1") {
+        rts.push("UPX-Packed")
+        notes.push("UPX packer sections detected")
+    }
+    if contains_ascii(data, "dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX") {
+        rts.push("Electron")
+        fuses = true
+        notes.push("Electron Fuses sentinel wire found")
+    }
+
+    RuntimeFingerprintReport {
+        path: path.clone(),
+        detected_runtimes: rts,
+        electron_fuses_found: fuses,
+        notes,
+    }
+}
+
+pub fn fingerprint_runtime_file(path: str) -> RuntimeFingerprintReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    fingerprint_runtime_bytes(path, raw.view_of())
+}
+
+@derive(std.Json)
+priv struct RawSourceMap {
+    version: u64 = 0
+    sources: Vec<str> = []
+    sourcesContent: Vec<str> = []
+}
+
+/// Pure-Blood JS/CSS Source Map v3 inspector (detects leaked original sources & `sourcesContent`).
+pub fn inspect_sourcemap_text(path: str, text: str) -> SourceMapReport {
+    match (try std.json.decode<RawSourceMap>(text)) {
+        .Ok(sm) => {
+            if sm.version != 3 {
+                return SourceMapReport { path: path.clone(), is_sourcemap: false }
+            }
+            let samples: Vec<str> = []
+            let cap = if sm.sources.len() > 40 { 40 } else { sm.sources.len() }
+            for i in 0..cap {
+                samples.push(sm.sources[i].clone())
+            }
+            SourceMapReport {
+                path: path.clone(),
+                is_sourcemap: true,
+                version: sm.version,
+                source_count: sm.sources.len(),
+                has_sources_content: !sm.sourcesContent.is_empty(),
+                sample_sources: samples,
+            }
+        }
+        .Err(_) => SourceMapReport { path: path.clone(), is_sourcemap: false }
+    }
+}
+
+pub fn inspect_sourcemap_file(path: str) -> SourceMapReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    let txt = match (try raw.to_str()) {
+        .Ok(s) => s
+        .Err(_) => return SourceMapReport { path: path.clone(), is_sourcemap: false }
+    }
+    inspect_sourcemap_text(path, txt)
+}
+
+/// Pure-Blood Apple Binary Plist (`bplist00`) header & 32-byte trailer parser.
+pub fn inspect_bplist_bytes(path: str, data: [u8]) -> BplistReport {
+    if data.len() < 40 || data[0] != 'b' || data[1] != 'p' || data[2] != 'l' || data[3] != 'i' || data[4] != 's' || data[5] != 't' {
+        return BplistReport { path: path.clone(), is_bplist: false }
+    }
+    let ver = match (try std.text.from_utf8_slice(data[6..8])) {
+        .Ok(s) => s
+        .Err(_) => "??"
+    }
+    let tr = data.len() - 32
+    let off_sz = data[tr + 6].to_u64()
+    let ref_sz = data[tr + 7].to_u64()
+    let num_objs = u64_be(data, tr + 8)
+    BplistReport {
+        path: path.clone(),
+        is_bplist: true,
+        version: ver,
+        object_count: num_objs,
+        offset_int_size: off_sz,
+        object_ref_size: ref_sz,
+    }
+}
+
+pub fn inspect_bplist_file(path: str) -> BplistReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    inspect_bplist_bytes(path, raw.view_of())
+}
+
+test "runtime_smap fingerprints Go/Bun/Electron Fuses, parses SourceMap v3, and parses bplist00" {
+    let bin = std.bytes.of_str("prefix rustc/1.85 ---- Bun! ---- dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX")
+    let rt = fingerprint_runtime_bytes("/app", bin.view_of())
+    assert rt.detected_runtimes.contains("Rust") && rt.detected_runtimes.contains("Bun-Standalone") && rt.electron_fuses_found
+
+    let sm = inspect_sourcemap_text("/app.js.map", r#"{"version":3,"sources":["src/index.ts","src/auth.ts"],"sourcesContent":["const x=1;"]}"#)
+    assert sm.is_sourcemap && sm.source_count == 2 && sm.has_sources_content
+
+    let bp: Vec<u8> = Vec.filled(48, 0)
+    bp[0] = 'b'; bp[1] = 'p'; bp[2] = 'l'; bp[3] = 'i'; bp[4] = 's'; bp[5] = 't'; bp[6] = '0'; bp[7] = '0'
+    bp[16 + 6] = 1
+    bp[16 + 7] = 1
+    bp[16 + 15] = 42
+    let rb = inspect_bplist_bytes("/Info.plist", bp.view_of())
+    assert rb.is_bplist && rb.version == "00" && rb.object_count == 42
+}

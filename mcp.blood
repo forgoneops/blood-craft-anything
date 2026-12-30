@@ -3,7 +3,7 @@ namespace blood_craft_anything.mcp
 @derive(std.Json, Eq, Show)
 pub struct McpCallParams {
     pub name: str = ""
-    pub arguments: str = "{}"
+    pub arguments: str = ""
     pub uri: str = ""
 }
 
@@ -15,57 +15,183 @@ pub struct McpRequest {
     pub params: McpCallParams = McpCallParams {}
 }
 
-@derive(std.Json, Eq, Show)
-pub struct McpResponse {
-    pub jsonrpc: str = "2.0"
-    pub id: u64 = 0
-    pub ok: bool
-    pub result_json: str
+@derive(std.Json)
+priv struct McpServerInfo {
+    name: str
+    version: str
 }
 
-/// Handles a single JSON-RPC 2.0 MCP request against the unified Blood Craft Anything engine.
+@derive(Copy, std.Json)
+priv struct McpToolsCap {
+    listChanged: bool
+}
+
+@derive(Copy, std.Json)
+priv struct McpCapabilities {
+    tools: McpToolsCap
+}
+
+@derive(std.Json)
+priv struct McpInitResult {
+    protocolVersion: str
+    capabilities: McpCapabilities
+    serverInfo: McpServerInfo
+}
+
+@derive(std.Json)
+priv struct McpResourceEntry {
+    uri: str
+    name: str
+    mimeType: str
+}
+
+@derive(std.Json)
+priv struct McpResourceContent {
+    uri: str
+    mimeType: str
+    text: str
+}
+
+@derive(std.Json)
+priv struct McpRpcError {
+    code: i64
+    message: str
+}
+
+/// Extracts a raw JSON object value for `"arguments": { ... }` from a JSON-RPC line.
+priv fn extract_raw_object_field(json: str, key: str) -> Option<str> {
+    let needle = "\"${key}\""
+    let pos = json.find(needle) catch { std.NotFound => return .None }
+    let i = pos + needle.len()
+    while i < json.len() && (json.byte(i) == ' ' || json.byte(i) == '\t' || json.byte(i) == ':') {
+        i += 1
+    }
+    if i >= json.len() || json.byte(i) != '{' { return .None }
+    let start = i
+    let depth: u64 = 0
+    let in_str = false
+    let esc = false
+    while i < json.len() {
+        let b = json.byte(i)
+        if in_str {
+            if esc { esc = false }
+            else if b == '\\' { esc = true }
+            else if b == '"' { in_str = false }
+        } else {
+            if b == '"' { in_str = true }
+            else if b == '{' { depth += 1 }
+            else if b == '}' {
+                depth -= 1
+                if depth == 0 {
+                    let v: view str = json[start..(i + 1)]
+                    return .Some(v.to_owned())
+                }
+            }
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn ok_envelope(id: u64, result_json: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id},\"result\":${result_json}}"
+}
+
+priv fn err_envelope(id: u64, code: i64, message: str) -> str {
+    let err_j = std.json.encode(McpRpcError { code, message: message.clone() })
+    "{\"jsonrpc\":\"2.0\",\"id\":${id},\"error\":${err_j}}"
+}
+
+priv fn render_tools_list(tools: Vec<blood_craft_anything.engine.ToolSpec>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"tools\":[")
+    for i in 0..tools.len() {
+        if i > 0 { out.push_str(",") }
+        let t = tools[i]
+        let name_j = std.json.encode(t.id)
+        let desc_j = std.json.encode(t.description)
+        out.push_str("{\"name\":${name_j},\"description\":${desc_j},\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":true}}")
+    }
+    out.push_str("]}")
+    out.to_str() ?? "{\"tools\":[]}"
+}
+
+/// Handles a single spec-compliant JSON-RPC 2.0 MCP (2024-11-05) request line.
 pub fn handle_line(
     mut engine: blood_craft_anything.engine.EngineState,
     line: str,
     now_ms: u64,
 ) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
-    let req = std.json.decode<McpRequest>(line) catch {
+    // Allow `"arguments": { ... }` object syntax by stripping it before decoding McpRequest when needed
+    let raw_obj_args = extract_raw_object_field(line, "arguments")
+    let decode_line = match raw_obj_args {
+        .Some(obj) => line.replace("\"arguments\":${obj}", "\"arguments\":\"\"").replace("\"arguments\": ${obj}", "\"arguments\":\"\"")
+        .None => line.clone()
+    }
+    let req = std.json.decode<McpRequest>(decode_line) catch {
         std.json.Bad { .. } => {
-            return std.json.encode(McpResponse { id: 0, ok: false, result_json: r#"{"error":"invalid_json_rpc"}"# })
+            return "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"
         }
     }
     match req.method {
-        "initialize" => std.json.encode(McpResponse {
-            id: req.id,
-            ok: true,
-            result_json: r#"{"server":"blood-craft-anything","version":"1.0.0","protocol":"2024-11-05"}"#,
-        })
-        "notifications/initialized" => ""
+        "initialize" => {
+            let init_res = McpInitResult {
+                protocolVersion: "2024-11-05",
+                capabilities: McpCapabilities { tools: McpToolsCap { listChanged: true } },
+                serverInfo: McpServerInfo { name: "blood-craft-anything", version: "2.0.0" },
+            }
+            ok_envelope(req.id, std.json.encode(init_res))
+        }
+        "ping" => ok_envelope(req.id, "{}")
+        "notifications/initialized" | "notifications/cancelled" => ""
         "tools/list" => {
             let tools = blood_craft_anything.engine.visible_tools(engine)
-            std.json.encode(McpResponse { id: req.id, ok: true, result_json: std.json.encode(tools) })
+            ok_envelope(req.id, render_tools_list(tools))
         }
         "tools/call" => {
-            let res = blood_craft_anything.engine.dispatch(mut engine, req.params.name, req.params.arguments, now_ms)
-            std.json.encode(McpResponse { id: req.id, ok: res.ok, result_json: std.json.encode(res) })
+            let arg_json = match raw_obj_args {
+                .Some(obj) => obj
+                .None => if req.params.arguments.trim().is_empty() { "{}" } else { req.params.arguments.clone() }
+            }
+            let res = blood_craft_anything.engine.dispatch(mut engine, req.params.name, arg_json, now_ms)
+            let txt_j = std.json.encode(res.payload_json)
+            let is_err = if res.ok { "false" } else { "true" }
+            let call_res = "{\"content\":[{\"type\":\"text\",\"text\":${txt_j}}],\"isError\":${is_err}}"
+            let reply = ok_envelope(req.id, call_res)
+            if res.ok && req.params.name == "enable_toolset" {
+                "${reply}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\",\"params\":{}}"
+            } else {
+                reply
+            }
         }
         "resources/list" => {
-            let uris: Vec<str> = []
+            let list: Vec<McpResourceEntry> = []
             for ev in engine.investigation.evidence {
-                uris.push("evidence://${ev.id}")
+                list.push(McpResourceEntry {
+                    uri: "evidence://${ev.id}",
+                    name: ev.id.clone(),
+                    mimeType: "application/json",
+                })
             }
-            std.json.encode(McpResponse { id: req.id, ok: true, result_json: std.json.encode(uris) })
+            ok_envelope(req.id, "{\"resources\":${std.json.encode(list)}}")
         }
         "resources/read" => {
             let want = req.params.uri.replace("evidence://", "")
             for ev in engine.investigation.evidence {
                 if ev.id == want {
-                    return std.json.encode(McpResponse { id: req.id, ok: true, result_json: std.json.encode(ev) })
+                    let contents: Vec<McpResourceContent> = [
+                        McpResourceContent {
+                            uri: "evidence://${ev.id}",
+                            mimeType: "application/json",
+                            text: std.json.encode(ev),
+                        },
+                    ]
+                    return ok_envelope(req.id, "{\"contents\":${std.json.encode(contents)}}")
                 }
             }
-            std.json.encode(McpResponse { id: req.id, ok: false, result_json: r#"{"error":"evidence_not_found"}"# })
+            err_envelope(req.id, -32002, "Evidence resource not found")
         }
-        _ => std.json.encode(McpResponse { id: req.id, ok: false, result_json: r#"{"error":"method_not_found"}"# })
+        _ => err_envelope(req.id, -32601, "Method not found")
     }
 }
 
@@ -104,22 +230,26 @@ pub fn serve_stdio(
     }
 }
 
-test "mcp server handles initialize, tools/list, tools/call, and evidence:// resources" {
+test "mcp server complies with MCP 2024-11-05 initialize, ping, tools/list, object tools/call, and resources" {
     provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Env.Empty } {
         std.sys.write_text("/bin.txt", "hello_craft_anything\n")?
         let pol = blood_craft_anything.clean_room.PolicyConfig { deep_mode: true }
         let eng = blood_craft_anything.engine.init_engine("/mcp-bca", pol, true)?
 
-        let r1 = handle_line(mut eng, r#"{"id":1,"method":"initialize"}"#, 1)
-        assert r1.contains("blood-craft-anything")
+        let r1 = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#, 1)
+        assert r1.contains("\"protocolVersion\":\"2024-11-05\"") && r1.contains("\"version\":\"2.0.0\"")
 
-        let r2 = handle_line(mut eng, r#"{"id":2,"method":"tools/list"}"#, 2)
-        assert r2.contains("core_target_triage")
+        let rp = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#, 2)
+        assert rp.contains("\"result\":{}")
 
-        let r3 = handle_line(mut eng, r#"{"id":3,"method":"tools/call","params":{"name":"core_target_open","arguments":"{\"path\":\"/bin.txt\"}"}}"#, 3)
-        assert r3.contains("Text/Source")
+        let r2 = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#, 3)
+        assert r2.contains("\"inputSchema\"") && r2.contains("core_target_triage")
 
-        let r4 = handle_line(mut eng, r#"{"id":4,"method":"resources/read","params":{"uri":"evidence://ev-2"}}"#, 4)
-        assert r4.contains("Text/Source")
+        // Real MCP object arguments syntax
+        let r3 = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"core_target_open","arguments":{"path":"/bin.txt"}}}"#, 4)
+        assert r3.contains("\"isError\":false") && r3.contains("Text/Source")
+
+        let r4 = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"evidence://ev-2"}}"#, 5)
+        assert r4.contains("\"contents\"") && r4.contains("Text/Source")
     }
 }

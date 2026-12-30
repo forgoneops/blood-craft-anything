@@ -107,6 +107,14 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
           <button class="ghost" id="btnJava">JAVA</button>
           <button class="ghost" id="btnDotnet">.NET</button>
           <button class="ghost" id="btnReaproof">REAPROOF</button>
+          <button class="ghost" id="btnChecksec">CHECKSEC</button>
+          <button class="ghost" id="btnRuntime">RUNTIME</button>
+          <button class="ghost" id="btnAiModel">AI MODEL</button>
+          <button class="ghost" id="btnGameArc">GAME</button>
+          <button class="ghost" id="btnPyc">PYC</button>
+          <button class="ghost" id="btnSmap">SMAP</button>
+          <button class="ghost" id="btnBplist">BPLIST</button>
+          <button class="ghost" id="btnCerts">CERTS</button>
           <button class="ghost" id="btnTaste">TASTE</button>
           <button class="ghost" id="btnGraph">GRAPH</button>
           <button class="ghost" id="btnIocs">IOCs</button>
@@ -171,6 +179,17 @@ button.ghost:hover { border-color: var(--accent); color: var(--ink); }
     </section>
 
     <section class="pane" id="pane-tools">
+      <div class="card">
+        <div class="card-head"><h2>MCP 2024-11-05 Client Config</h2><span class="muted">Drop-in for Claude Code · Codex · Cursor · Antigravity</span></div>
+        <pre class="item mono" id="mcpConfigSnippet">{
+  "mcpServers": {
+    "blood-craft-anything": {
+      "command": "blood-craft-anything",
+      "args": ["mcp", "--deep", "--all-tools"]
+    }
+  }
+}</pre>
+      </div>
       <div class="card">
         <div class="card-head"><h2>Registered Toolsets</h2></div>
         <div id="tsList"></div>
@@ -241,7 +260,7 @@ document.getElementById('btnTriage').onclick = async () => {
   const r = await callTool('core_target_open', { path: document.getElementById('triagePath').value.trim() });
   document.getElementById('triageOut').textContent = r.payload_json; refresh();
 };
-for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnX86','native_x86_prologues'],['btnArm64','native_arm64_prologues'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnPcap','network_pcap_inspect'],['btnCarve','firmware_carve_signatures'],['btnWasm','wasm_deep_inspect'],['btnJava','jvm_class_inspect'],['btnDotnet','dotnet_clr_inspect'],['btnReaproof','reaproof_audit'],['btnTaste','extract_taste'],['btnGraph','binary_graph'],['btnIocs','ioc_extract']]) {
+for (const [btnId, toolId] of [['btnElfSec','native_elf_sections'],['btnPeSec','native_pe_sections'],['btnMacho','native_macho_inspect'],['btnDex','mobile_dex_inspect'],['btnX86','native_x86_prologues'],['btnArm64','native_arm64_prologues'],['btnHex','native_hex_dump'],['btnSymbols','native_symbols'],['btnZip','archive_zip_list'],['btnAsar','archive_asar_show'],['btnSqlite','database_sqlite_inspect'],['btnJsScan','js_bundle_scan'],['btnPcap','network_pcap_inspect'],['btnCarve','firmware_carve_signatures'],['btnWasm','wasm_deep_inspect'],['btnJava','jvm_class_inspect'],['btnDotnet','dotnet_clr_inspect'],['btnReaproof','reaproof_audit'],['btnChecksec','binary_checksec'],['btnRuntime','runtime_fingerprint'],['btnAiModel','ai_model_inspect'],['btnGameArc','game_archive_inspect'],['btnPyc','pyc_inspect'],['btnSmap','sourcemap_inspect'],['btnBplist','bplist_inspect'],['btnCerts','cert_inspect'],['btnTaste','extract_taste'],['btnGraph','binary_graph'],['btnIocs','ioc_extract']]) {
   document.getElementById(btnId).onclick = async () => {
     const r = await callTool(toolId, { path: document.getElementById('triagePath').value.trim() });
     document.getElementById('triageOut').textContent = r.payload_json; refresh();

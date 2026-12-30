@@ -1,0 +1,259 @@
+namespace blood_craft_anything.ai_game_formats
+
+@derive(std.Json, Eq, Show)
+pub struct AiModelReport {
+    pub path: str
+    pub format: str
+    pub ok: bool
+    pub version: u64 = 0
+    pub tensor_count: u64 = 0
+    pub metadata_kv_count: u64 = 0
+    pub header_bytes: u64 = 0
+    pub preview: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct GameArchiveReport {
+    pub path: str
+    pub engine: str
+    pub ok: bool
+    pub format_version: u64 = 0
+    pub engine_version: str = ""
+    pub file_count: u64 = 0
+    pub sample_entries: Vec<str> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct PycReport {
+    pub path: str
+    pub is_pyc: bool
+    pub magic_u16: u64 = 0
+    pub python_version: str = ""
+    pub hash_based: bool = false
+}
+
+priv fn u16_le(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    data[off].to_u64() | (data[off + 1].to_u64() << 8)
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn u64_le(data: [u8], off: u64) -> u64 {
+    if off + 8 > data.len() { return 0 }
+    u32_le(data, off) | (u32_le(data, off + 4) << 32)
+}
+
+priv fn cstr_at(data: [u8], off: u64, max_len: u64) -> (str, u64) {
+    let end = off
+    while end < data.len() && end - off < max_len && data[end] != 0 {
+        end += 1
+    }
+    let s = match (try std.text.from_utf8_slice(data[off..end])) {
+        .Ok(v) => v
+        .Err(_) => ""
+    }
+    let next = if end < data.len() && data[end] == 0 { end + 1 } else { end }
+    (s, next)
+}
+
+/// Pure-Blood AI model container inspector: supports GGUF (llama.cpp) and HuggingFace Safetensors.
+pub fn inspect_ai_model_bytes(path: str, data: [u8]) -> AiModelReport {
+    // GGUF magic: "GGUF" (47 47 55 46)
+    if data.len() >= 24 && data[0] == 'G' && data[1] == 'G' && data[2] == 'U' && data[3] == 'F' {
+        let ver = u32_le(data, 4)
+        let tensors = u64_le(data, 8)
+        let kvs = u64_le(data, 16)
+        return AiModelReport {
+            path: path.clone(),
+            format: "GGUF",
+            ok: true,
+            version: ver,
+            tensor_count: tensors,
+            metadata_kv_count: kvs,
+            header_bytes: 24,
+            preview: "GGUF v${ver}: ${tensors} tensors, ${kvs} metadata KV entries",
+        }
+    }
+    // Safetensors: 8-byte LE JSON header length followed by '{'
+    if data.len() >= 10 {
+        let hlen = u64_le(data, 0)
+        if hlen >= 2 && hlen <= 8_388_608 && 8 + hlen <= data.len() && data[8] == '{' {
+            let take = if hlen > 512 { 512 } else { hlen }
+            let preview = match (try std.text.from_utf8_slice(data[8..(8 + take)])) {
+                .Ok(v) => v
+                .Err(_) => ""
+            }
+            // Count approximate tensor entries by `"dtype"` occurrences
+            let full_hdr = match (try std.text.from_utf8_slice(data[8..(8 + hlen)])) {
+                .Ok(v) => v
+                .Err(_) => ""
+            }
+            let tcnt: u64 = 0
+            for part in full_hdr.split("\"dtype\"") {
+                if !part.is_empty() { tcnt += 1 }
+            }
+            let tensors = if tcnt > 0 { tcnt - 1 } else { 0 }
+            return AiModelReport {
+                path: path.clone(),
+                format: "Safetensors",
+                ok: true,
+                version: 1,
+                tensor_count: tensors,
+                header_bytes: hlen,
+                preview,
+            }
+        }
+    }
+    AiModelReport { path: path.clone(), format: "unknown", ok: false }
+}
+
+pub fn inspect_ai_model_file(path: str) -> AiModelReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    inspect_ai_model_bytes(path, raw.view_of())
+}
+
+/// Pure-Blood game engine archive inspector: Godot `.pck` (`GDPC`), Unity `UnityFS`, and Unreal `.pak`.
+pub fn inspect_game_archive_bytes(path: str, data: [u8]) -> GameArchiveReport {
+    // Godot PCK: "GDPC"
+    if data.len() >= 84 && data[0] == 'G' && data[1] == 'D' && data[2] == 'P' && data[3] == 'C' {
+        let fmt_ver = u32_le(data, 4)
+        let maj = u32_le(data, 8)
+        let min = u32_le(data, 12)
+        let pat = u32_le(data, 16)
+        // Format v2 has flags (4B) + file_base (8B) before 16 reserved u32s
+        let fcnt_off: u64 = if fmt_ver >= 2 { 96 } else { 84 }
+        let fcnt = if fcnt_off + 4 <= data.len() { u32_le(data, fcnt_off) } else { 0 }
+        let samples: Vec<str> = []
+        let pos = fcnt_off + 4
+        let cap = if fcnt > 25 { 25 } else { fcnt }
+        for _ in 0..cap {
+            if pos + 4 > data.len() { break }
+            let slen = u32_le(data, pos)
+            pos += 4
+            if slen == 0 || slen > 512 || pos + slen > data.len() { break }
+            if (try std.text.from_utf8_slice(data[pos..(pos + slen)])) is .Ok(s) {
+                let clean = s.trim()
+                if !clean.is_empty() { samples.push(clean) }
+            }
+            // Skip path + offset(8) + size(8) + md5(16) [+ flags(4) in v2]
+            pos += slen + 32 + (if fmt_ver >= 2 { 4 } else { 0 })
+        }
+        return GameArchiveReport {
+            path: path.clone(),
+            engine: "Godot PCK",
+            ok: true,
+            format_version: fmt_ver,
+            engine_version: "${maj}.${min}.${pat}",
+            file_count: fcnt,
+            sample_entries: samples,
+        }
+    }
+    // Unity AssetBundle: "UnityFS\0"
+    if data.len() >= 24 && data[0] == 'U' && data[1] == 'n' && data[2] == 'i' && data[3] == 't' && data[4] == 'y' && data[5] == 'F' && data[6] == 'S' && data[7] == 0 {
+        let fmt_ver = (data[8].to_u64() << 24) | (data[9].to_u64() << 16) | (data[10].to_u64() << 8) | data[11].to_u64()
+        let (pver, next1) = cstr_at(data, 12, 32)
+        let (ever, _) = cstr_at(data, next1, 32)
+        return GameArchiveReport {
+            path: path.clone(),
+            engine: "UnityFS",
+            ok: true,
+            format_version: fmt_ver,
+            engine_version: "${pver} / ${ever}",
+        }
+    }
+    // Unreal Engine .pak trailer magic 0x5A6F12E1 in last 256 bytes
+    if data.len() >= 44 {
+        let start = if data.len() > 256 { data.len() - 256 } else { 0 }
+        let i = start
+        while i + 8 <= data.len() {
+            if u32_le(data, i) == 0x5a6f12e1 {
+                let ver = u32_le(data, i + 4)
+                return GameArchiveReport {
+                    path: path.clone(),
+                    engine: "Unreal PAK",
+                    ok: true,
+                    format_version: ver,
+                    engine_version: "UE Pak v${ver}",
+                }
+            }
+            i += 1
+        }
+    }
+    GameArchiveReport { path: path.clone(), engine: "unknown", ok: false }
+}
+
+pub fn inspect_game_archive_file(path: str) -> GameArchiveReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    inspect_game_archive_bytes(path, raw.view_of())
+}
+
+/// Pure-Blood Python `.pyc` bytecode header parser (PEP 552, Python 3.8–3.13).
+pub fn inspect_pyc_bytes(path: str, data: [u8]) -> PycReport {
+    if data.len() < 16 || data[2] != 0x0d || data[3] != 0x0a {
+        return PycReport { path: path.clone(), is_pyc: false }
+    }
+    let m = u16_le(data, 0)
+    let pyver = if m >= 3410 && m <= 3413 { "Python 3.8" }
+        else if m >= 3420 && m <= 3425 { "Python 3.9" }
+        else if m >= 3430 && m <= 3439 { "Python 3.10" }
+        else if m >= 3450 && m <= 3495 { "Python 3.11" }
+        else if m >= 3500 && m <= 3531 { "Python 3.12" }
+        else if m >= 3550 && m <= 3571 { "Python 3.13" }
+        else { "Python (magic ${m})" }
+    let flags = u32_le(data, 4)
+    PycReport {
+        path: path.clone(),
+        is_pyc: true,
+        magic_u16: m,
+        python_version: pyver,
+        hash_based: (flags & 1) != 0,
+    }
+}
+
+pub fn inspect_pyc_file(path: str) -> PycReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 65536)?
+    inspect_pyc_bytes(path, raw.view_of())
+}
+
+test "ai_game_formats parses GGUF, Safetensors, Godot PCK, UnityFS, Unreal PAK, and Python .pyc" {
+    let gguf = std.bytes.Bytes.new()
+    gguf.push_str("GGUF")
+    gguf.push_u32_le(3)
+    gguf.push_u64_le(291)
+    gguf.push_u64_le(24)
+    let rg = inspect_ai_model_bytes("/llama.gguf", gguf.view_of())
+    assert rg.ok && rg.format == "GGUF" && rg.version == 3 && rg.tensor_count == 291
+
+    let st_hdr = r#"{"w":{"dtype":"F16","shape":[4,4]}}"#
+    let st = std.bytes.Bytes.new()
+    st.push_u64_le(st_hdr.len())
+    st.push_str(st_hdr)
+    let rs = inspect_ai_model_bytes("/model.safetensors", st.view_of())
+    assert rs.ok && rs.format == "Safetensors" && rs.tensor_count == 1
+
+    let ufs = std.bytes.Bytes.new()
+    ufs.push_str("UnityFS")
+    ufs.push_byte(0)
+    ufs.push_bytes([0, 0, 0, 6])
+    ufs.push_str("5.x.x")
+    ufs.push_byte(0)
+    ufs.push_str("2022.3.10f1")
+    ufs.push_byte(0)
+    let ru = inspect_game_archive_bytes("/bundle.unity3d", ufs.view_of())
+    assert ru.ok && ru.engine == "UnityFS" && ru.engine_version.contains("2022.3.10f1")
+
+    let pyc = std.bytes.Bytes.new()
+    pyc.push_u16_le(3531)
+    pyc.push_bytes([0x0d, 0x0a])
+    pyc.push_u32_le(1)
+    pyc.push_u64_le(0)
+    let rp = inspect_pyc_bytes("/mod.pyc", pyc.view_of())
+    assert rp.is_pyc && rp.python_version == "Python 3.12" && rp.hash_based
+}

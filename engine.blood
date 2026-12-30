@@ -84,6 +84,14 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "jvm_class_inspect", toolset: "managed", description: "Pure-Blood Java .class bytecode & UTF-8 constant pool parser (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "dotnet_clr_inspect", toolset: "managed", description: "Pure-Blood .NET CLR PE DataDirectory[14] assembly detector (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "core_report_sarif", toolset: "core", description: "Export evidence-backed findings as SARIF 2.1.0 JSON for GitHub Code Scanning & CI" },
+        ToolSpec { id: "ai_model_inspect", toolset: "ai_models", description: "Pure-Blood GGUF & HuggingFace Safetensors AI model header/tensor inspector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "game_archive_inspect", toolset: "game_engines", description: "Pure-Blood Godot .pck, UnityFS AssetBundle, and Unreal .pak inspector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "pyc_inspect", toolset: "managed", description: "Pure-Blood Python .pyc bytecode version & PEP 552 flag parser (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "runtime_fingerprint", toolset: "formats", description: "Pure-Blood runtime/packer fingerprinter: Go, Rust, Blood, Swift, Bun SEA, Node SEA, PyInstaller, UPX, Electron Fuses (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "sourcemap_inspect", toolset: "js", description: "Pure-Blood JS/CSS Source Map v3 inspector detecting leaked sources & sourcesContent (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "bplist_inspect", toolset: "formats", description: "Pure-Blood Apple Binary Plist (bplist00) header & trailer inspector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "binary_checksec", toolset: "harden", description: "Pure-Blood ELF64 binary hardening audit (PIE, NX, Partial/Full RELRO, Stack Canary, FORTIFY) (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "cert_inspect", toolset: "harden", description: "Pure-Blood PEM/ASN.1 DER certificate, Authenticode, and Apple CodeSignature detector (requires Deep mode)", requires_deep: true },
     ]
 }
 
@@ -112,6 +120,8 @@ pub fn init_engine(
         let _ = ts.insert("intel")
         let _ = ts.insert("firmware")
         let _ = ts.insert("managed")
+        let _ = ts.insert("ai_models")
+        let _ = ts.insert("game_engines")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -139,7 +149,9 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("design", "extract-taste design language token extractor (colors, CSS vars, fonts, corner geometry)"),
         ("intel", "IOC & crypto-constant extractor (URLs, IPv4s, emails, PEM blocks, AES S-box, SHA-256 H0)"),
         ("firmware", "Pure-Blood firmware embedded container carver & deep WebAssembly Import/Export decoder"),
-        ("managed", "Pure-Blood Java .class constant pool parser & .NET CLR assembly detector"),
+        ("managed", "Pure-Blood Java .class, .NET CLR, and Python .pyc bytecode inspectors"),
+        ("ai_models", "Pure-Blood GGUF and HuggingFace Safetensors AI model weight container inspector"),
+        ("game_engines", "Pure-Blood Godot .pck, UnityFS AssetBundle, and Unreal .pak game archive inspector"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -170,7 +182,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed" || n == "ai_models" || n == "game_engines"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -873,6 +885,135 @@ pub fn dispatch(
         "core_report_sarif" => {
             let sarif = blood_craft_anything.evidence.render_report_sarif(state.investigation)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: sarif }
+        }
+        "ai_model_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.ai_game_formats.inspect_ai_model_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading AI model '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "ai_model ${rep.format} v${rep.version}: ${rep.tensor_count} tensors",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "game_archive_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.ai_game_formats.inspect_game_archive_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading game archive '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "game_archive ${rep.engine} (${rep.engine_version}): ${rep.file_count} files",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "pyc_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.ai_game_formats.inspect_pyc_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading .pyc '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "pyc ${rep.python_version} (magic=${rep.magic_u16}, hash_based=${rep.hash_based})",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_pyc, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "runtime_fingerprint" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.runtime_smap.fingerprint_runtime_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed fingerprinting '${arg.path}'")
+            }
+            let rts = std.text.join(rep.detected_runtimes, ", ")
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "runtime_fingerprint: ${rts} (fuses=${rep.electron_fuses_found})",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "sourcemap_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.runtime_smap.inspect_sourcemap_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading sourcemap '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "sourcemap v${rep.version}: ${rep.source_count} sources, leaked_content=${rep.has_sources_content}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_sourcemap, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "bplist_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.runtime_smap.inspect_bplist_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed reading bplist '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "bplist${rep.version}: ${rep.object_count} objects",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_bplist, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "binary_checksec" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.security_checksec.checksec_elf64_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed checksec on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Derived,
+                source_tool: tid.clone(),
+                summary: "checksec grade=${rep.grade} (${rep.score}/100): PIE=${rep.pie} NX=${rep.nx} RELRO=${rep.relro} Canary=${rep.stack_canary}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_elf64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "cert_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.security_checksec.inspect_certs_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed cert inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "certs: ${rep.pem_cert_count} PEM, ${rep.der_seq_count} DER, authenticode=${rep.has_authenticode_hint}, apple=${rep.has_apple_codesign_hint}",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

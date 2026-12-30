@@ -1,0 +1,225 @@
+namespace blood_craft_anything.security_checksec
+
+@derive(std.Json, Eq, Show)
+pub struct ChecksecReport {
+    pub path: str
+    pub is_elf64: bool
+    pub pie: bool = false
+    pub nx: bool = false
+    pub relro: str = "None"
+    pub stack_canary: bool = false
+    pub fortify_source: bool = false
+    pub score: u64 = 0
+    pub grade: str = "F"
+}
+
+@derive(std.Json, Eq, Show)
+pub struct CertInspectReport {
+    pub path: str
+    pub pem_cert_count: u64 = 0
+    pub der_seq_count: u64 = 0
+    pub has_authenticode_hint: bool = false
+    pub has_apple_codesign_hint: bool = false
+    pub notes: Vec<str> = []
+}
+
+priv fn u16_le(data: [u8], off: u64) -> u64 {
+    if off + 2 > data.len() { return 0 }
+    data[off].to_u64() | (data[off + 1].to_u64() << 8)
+}
+
+priv fn u32_le(data: [u8], off: u64) -> u64 {
+    if off + 4 > data.len() { return 0 }
+    data[off].to_u64()
+        | (data[off + 1].to_u64() << 8)
+        | (data[off + 2].to_u64() << 16)
+        | (data[off + 3].to_u64() << 24)
+}
+
+priv fn u64_le(data: [u8], off: u64) -> u64 {
+    if off + 8 > data.len() { return 0 }
+    u32_le(data, off) | (u32_le(data, off + 4) << 32)
+}
+
+priv fn contains_bytes(hay: [u8], pat: [u8]) -> bool {
+    let n = pat.len()
+    if n == 0 || n > hay.len() { return false }
+    let first = pat[0]
+    let limit = hay.len() - n + 1
+    let i: u64 = 0
+    while i < limit {
+        if hay[i] == first {
+            let matched = for j in 1..n {
+                if hay[i + j] != pat[j] { break false }
+            } else { true }
+            if matched { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn contains_ascii(hay: [u8], needle: str) -> bool {
+    let n = needle.len()
+    if n == 0 || n > hay.len() { return false }
+    let first = needle.byte(0)
+    let limit = hay.len() - n + 1
+    let i: u64 = 0
+    while i < limit {
+        if hay[i] == first {
+            let matched = for j in 1..n {
+                if hay[i + j] != needle.byte(j) { break false }
+            } else { true }
+            if matched { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+/// Pure-Blood ELF64 binary hardening inspector (`checksec`):
+/// inspects PIE (`ET_DYN`), NX (`PT_GNU_STACK` without `PF_X`), RELRO (`PT_GNU_RELRO` + `BIND_NOW`),
+/// Stack Canary (`__stack_chk_fail`), and `FORTIFY_SOURCE` (`_chk@`).
+pub fn checksec_elf64_bytes(path: str, data: [u8]) -> ChecksecReport {
+    if data.len() < 64 || data[0] != 0x7f || data[1] != 'E' || data[2] != 'L' || data[3] != 'F' || data[4] != 2 {
+        return ChecksecReport { path: path.clone(), is_elf64: false }
+    }
+    let e_type = u16_le(data, 16)
+    let pie = e_type == 3
+    let e_phoff = u64_le(data, 32)
+    let e_phentsize = u16_le(data, 54)
+    let e_phnum = u16_le(data, 56)
+
+    let has_gnu_stack = false
+    let stack_exec = false
+    let has_relro = false
+    let bind_now = false
+
+    if e_phoff > 0 && e_phentsize >= 56 && e_phnum > 0 && e_phnum <= 256 {
+        for i in 0..e_phnum {
+            let off = e_phoff + i * e_phentsize
+            if off + 56 > data.len() { break }
+            let p_type = u32_le(data, off)
+            let p_flags = u32_le(data, off + 4)
+            // PT_GNU_STACK = 0x6474e551, PF_X = 1
+            if p_type == 0x6474e551 {
+                has_gnu_stack = true
+                if (p_flags & 1) != 0 { stack_exec = true }
+            }
+            // PT_GNU_RELRO = 0x6474e552
+            if p_type == 0x6474e552 { has_relro = true }
+            // PT_DYNAMIC = 2: scan for DT_BIND_NOW(24) or DT_FLAGS(30)/DF_BIND_NOW(8) or DT_FLAGS_1(0x6ffffffb)/DF_1_NOW(1)
+            if p_type == 2 {
+                let d_off = u64_le(data, off + 8)
+                let d_sz = u64_le(data, off + 32)
+                if d_off > 0 && d_off + d_sz <= data.len() && d_sz <= 65536 {
+                    let cur = d_off
+                    while cur + 16 <= d_off + d_sz {
+                        let d_tag = u64_le(data, cur)
+                        let d_val = u64_le(data, cur + 8)
+                        if d_tag == 0 { break }
+                        if d_tag == 24 || (d_tag == 30 && (d_val & 8) != 0) || (d_tag == 0x6ffffffb && (d_val & 1) != 0) {
+                            bind_now = true
+                        }
+                        cur += 16
+                    }
+                }
+            }
+        }
+    }
+
+    let nx = has_gnu_stack && !stack_exec
+    let relro = if has_relro && bind_now { "Full" } else if has_relro { "Partial" } else { "None" }
+    let canary = contains_ascii(data, "__stack_chk_fail")
+    let fortify = contains_ascii(data, "_chk")
+
+    let sc: u64 = 0
+    if pie { sc += 25 }
+    if nx { sc += 25 }
+    if relro == "Full" { sc += 25 } else if relro == "Partial" { sc += 15 }
+    if canary { sc += 15 }
+    if fortify { sc += 10 }
+    let grade = if sc >= 90 { "A" } else if sc >= 75 { "B" } else if sc >= 55 { "C" } else if sc >= 35 { "D" } else { "F" }
+
+    ChecksecReport {
+        path: path.clone(),
+        is_elf64: true,
+        pie,
+        nx,
+        relro,
+        stack_canary: canary,
+        fortify_source: fortify,
+        score: sc,
+        grade,
+    }
+}
+
+pub fn checksec_elf64_file(path: str) -> ChecksecReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    checksec_elf64_bytes(path, raw.view_of())
+}
+
+/// Pure-Blood certificate & code-signing detector (PEM, ASN.1 DER `30 82`, Authenticode, Apple CodeSignature).
+pub fn inspect_certs_bytes(path: str, data: [u8]) -> CertInspectReport {
+    let pem_n: u64 = 0
+    let der_n: u64 = 0
+    let notes: Vec<str> = []
+    let limit = if data.len() > 8_388_608 { 8_388_608 } else { data.len() }
+
+    let i: u64 = 0
+    while i + 4 < limit {
+        // ASN.1 SEQUENCE (0x30 0x82 len_hi len_lo) followed by X.509 version/tbs SEQUENCE (0x30 0x82)
+        if data[i] == 0x30 && data[i + 1] == 0x82 && i + 8 < limit && data[i + 4] == 0x30 && data[i + 5] == 0x82 {
+            der_n += 1
+            i += 8
+            continue
+        }
+        i += 1
+    }
+    if contains_ascii(data, "-----BEGIN CERTIFICATE-----") {
+        pem_n += 1
+        notes.push("PEM X.509 certificate block present")
+    }
+    let auth = contains_ascii(data, "1.3.6.1.4.1.311.2.1") || contains_ascii(data, "Microsoft Code Signing")
+    if auth { notes.push("Authenticode / Microsoft code-signing indicator found") }
+    let cs_magic: Vec<u8> = [0xfa, 0xde, 0x0c, 0xc0]
+    let apple = contains_ascii(data, "Apple Worldwide Developer Relations") || contains_bytes(data, cs_magic.view_of())
+    if apple { notes.push("Apple Mach-O SuperBlob / CodeSignature indicator found") }
+
+    CertInspectReport {
+        path: path.clone(),
+        pem_cert_count: pem_n,
+        der_seq_count: der_n,
+        has_authenticode_hint: auth,
+        has_apple_codesign_hint: apple,
+        notes,
+    }
+}
+
+pub fn inspect_certs_file(path: str) -> CertInspectReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    inspect_certs_bytes(path, raw.view_of())
+}
+
+test "security_checksec evaluates ELF64 PIE/NX/RELRO/Canary and detects PEM/DER certs" {
+    // Minimal ELF64 PIE (e_type=3) with 2 PHDRs at offset 64: PT_GNU_STACK (RW, no X) + PT_GNU_RELRO
+    let b: Vec<u8> = Vec.filled(256, 0)
+    b[0] = 0x7f; b[1] = 'E'; b[2] = 'L'; b[3] = 'F'; b[4] = 2; b[5] = 1
+    b[16] = 3 // ET_DYN (PIE)
+    b[32] = 64 // e_phoff
+    b[54] = 56 // e_phentsize
+    b[56] = 2  // e_phnum
+    // PHDR 0 at 64: PT_GNU_STACK (0x6474e551), p_flags = 6 (RW)
+    b[64] = 0x51; b[65] = 0xe5; b[66] = 0x74; b[67] = 0x64
+    b[68] = 6
+    // PHDR 1 at 120: PT_GNU_RELRO (0x6474e552)
+    b[120] = 0x52; b[121] = 0xe5; b[122] = 0x74; b[123] = 0x64
+    let r = checksec_elf64_bytes("/app.elf", b.view_of())
+    assert r.is_elf64 && r.pie && r.nx && r.relro == "Partial" && r.score == 65
+
+    let cert = std.bytes.Bytes.new()
+    cert.push_str("-----BEGIN CERTIFICATE-----\n")
+    cert.push_bytes([0x30, 0x82, 0x01, 0x00, 0x30, 0x82, 0x00, 0x80, 0x00])
+    let rc = inspect_certs_bytes("/sig.bin", cert.view_of())
+    assert rc.pem_cert_count == 1 && rc.der_seq_count == 1
+}
