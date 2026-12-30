@@ -38,7 +38,7 @@ pub fn handle_line(
         "initialize" => std.json.encode(McpResponse {
             id: req.id,
             ok: true,
-            result_json: r#"{"server":"blood-craft-anything","version":"0.1.0","protocol":"2024-11-05"}"#,
+            result_json: r#"{"server":"blood-craft-anything","version":"1.0.0","protocol":"2024-11-05"}"#,
         })
         "notifications/initialized" => ""
         "tools/list" => {

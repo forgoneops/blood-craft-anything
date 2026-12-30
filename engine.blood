@@ -75,6 +75,15 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         ToolSpec { id: "ioc_extract", toolset: "intel", description: "Extract URLs, IPv4s, emails, PEM headers, and AES/SHA-256 crypto constants (requires Deep mode)", requires_deep: true },
         ToolSpec { id: "re_engines_probe", toolset: "core", description: "Probe host PATH for external RE engines (objdump, readelf, nm, sqlite3, rizin, ghidra, jadx, frida, gdb)" },
         ToolSpec { id: "rizin_functions", toolset: "native", description: "Optional headless Rizin/Radare2 CFG function discovery (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_x86_prologues", toolset: "native", description: "Pure-Blood x86_64 prologue, call rel32, syscall, and ret scanner (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "native_arm64_prologues", toolset: "native", description: "Pure-Blood ARM64/AArch64 stp/bl/svc/ret instruction scanner (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "ghidra_analyze", toolset: "native", description: "Optional headless Ghidra analyzeHeadless bridge check (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "network_pcap_inspect", toolset: "network", description: "Pure-Blood PCAP & PCAPNG IPv4/TCP/UDP flow and HTTP Host extractor (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "firmware_carve_signatures", toolset: "firmware", description: "Pure-Blood binwalk-style embedded container carver (ELF, ZIP, SquashFS, uImage, ZSTD, SQLite, PEM) (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "wasm_deep_inspect", toolset: "firmware", description: "Pure-Blood WebAssembly Import & Export section decoder (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "jvm_class_inspect", toolset: "managed", description: "Pure-Blood Java .class bytecode & UTF-8 constant pool parser (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "dotnet_clr_inspect", toolset: "managed", description: "Pure-Blood .NET CLR PE DataDirectory[14] assembly detector (requires Deep mode)", requires_deep: true },
+        ToolSpec { id: "core_report_sarif", toolset: "core", description: "Export evidence-backed findings as SARIF 2.1.0 JSON for GitHub Code Scanning & CI" },
     ]
 }
 
@@ -101,6 +110,8 @@ pub fn init_engine(
         let _ = ts.insert("network")
         let _ = ts.insert("design")
         let _ = ts.insert("intel")
+        let _ = ts.insert("firmware")
+        let _ = ts.insert("managed")
     }
     EngineState {
         data_dir: data_dir.clone(),
@@ -127,6 +138,8 @@ pub fn list_toolsets(state: EngineState) -> Vec<ToolsetInfo> {
         ("network", "HAR traffic-to-binary URL attribution (REA + mitmproxy workflow)"),
         ("design", "extract-taste design language token extractor (colors, CSS vars, fonts, corner geometry)"),
         ("intel", "IOC & crypto-constant extractor (URLs, IPv4s, emails, PEM blocks, AES S-box, SHA-256 H0)"),
+        ("firmware", "Pure-Blood firmware embedded container carver & deep WebAssembly Import/Export decoder"),
+        ("managed", "Pure-Blood Java .class constant pool parser & .NET CLR assembly detector"),
     ]
     let specs = all_tool_specs()
     let out: Vec<ToolsetInfo> = []
@@ -157,7 +170,7 @@ pub fn visible_tools(state: EngineState) -> Vec<ToolSpec> {
 
 pub fn enable_toolset(mut state: EngineState, name: str) -> bool {
     let n = std.text.ascii_lower_str(name.trim())
-    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel"
+    let valid = n == "core" || n == "formats" || n == "native" || n == "mobile" || n == "archives" || n == "js" || n == "compare" || n == "rebuild" || n == "blood_builder" || n == "oracle" || n == "harden" || n == "network" || n == "design" || n == "intel" || n == "firmware" || n == "managed"
     if !valid { return false }
     let _ = state.enabled_toolsets.insert(n)
     true
@@ -737,6 +750,129 @@ pub fn dispatch(
             if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
             let rep = blood_craft_anything.ioc_bridges.rizin_list_functions(arg.path)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), error_code: if rep.ok { "" } else { "engine_missing" }, payload_json: std.json.encode(rep) }
+        }
+        "native_x86_prologues" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.disasm_native.scan_x86_64_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed x86_64 scan on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "x86_64: ${rep.prologue_count} prologues, ${rep.call_count} calls, ${rep.syscall_count} syscalls, ${rep.ret_count} rets",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "native_arm64_prologues" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.disasm_native.scan_arm64_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed ARM64 scan on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "aarch64: ${rep.prologue_count} prologues, ${rep.call_count} bl calls, ${rep.syscall_count} svcs, ${rep.ret_count} rets",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "ghidra_analyze" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.disasm_native.ghidra_headless_check(arg.path)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), error_code: if rep.ok { "" } else { "engine_missing" }, payload_json: std.json.encode(rep) }
+        }
+        "network_pcap_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.pcap_net.inspect_pcap_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed PCAP parse on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "${rep.format}: ${rep.packet_count} pkts, ${rep.flows.len()} flows, ${rep.http_hosts.len()} HTTP hosts",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "firmware_carve_signatures" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.firmware_wasm.carve_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed carving '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "carve: ${rep.hit_count} embedded container signature(s) in ${rep.scanned_bytes}B",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "wasm_deep_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.firmware_wasm.inspect_wasm_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed WASM inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "WASM v${rep.version}: ${rep.sections.len()} sections, ${rep.imports.len()} imports, ${rep.exports.len()} exports",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_wasm, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "jvm_class_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.dotnet_jvm.inspect_java_class_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed Java class inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: "${rep.java_release}: ${rep.constant_pool_count} constants (${rep.utf8_constants.len()} UTF-8)",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_java_class, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "dotnet_clr_inspect" => {
+            let arg = std.json.decode<PathArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {path}") }
+            let bdec = blood_craft_anything.clean_room.check_path_boundary(state.policy.read_root, arg.path)
+            if !bdec.allowed { return fail_result(tid, bdec.code, bdec.reason) }
+            let rep = blood_craft_anything.dotnet_jvm.inspect_dotnet_file(arg.path) catch {
+                std.sys.IoError { .. } => return fail_result(tid, "io_error", "Failed .NET CLR inspect on '${arg.path}'")
+            }
+            let ev_opt = blood_craft_anything.evidence.record_evidence(mut state.investigation, blood_craft_anything.evidence.EvidenceDraft {
+                kind: .Observed,
+                source_tool: tid.clone(),
+                summary: ".NET CLR=${rep.is_dotnet} (rva=0x${rep.clr_rva}, size=${rep.clr_size})",
+            }, now_ms)
+            let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
+            let _ = persist_state(state)
+            ToolCallResult { ok: rep.is_dotnet, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
+        }
+        "core_report_sarif" => {
+            let sarif = blood_craft_anything.evidence.render_report_sarif(state.investigation)
+            ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: sarif }
         }
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }

@@ -16,8 +16,10 @@ pub struct BuildBloodResult {
     pub out_dir: str
     pub binary_path: str = ""
     pub check_ok: bool = false
+    pub lint_ok: bool = false
     pub test_ok: bool = false
     pub build_ok: bool = false
+    pub reaproof_grade: str = ""
     pub build_log: str = ""
     pub parity_percent: u64 = 0
 }
@@ -122,7 +124,11 @@ pub fn scaffold_and_build_blood(
     let src_arch = escape_blood_str(tri.inspection.arch)
     let src_fp = escape_blood_str(tri.inspection.fingerprint)
 
-    let main_blood = "namespace ${pkg}\n\n@derive(std.Json, Eq, Show)\npub struct CraftManifest {\n    pub name: str\n    pub source_format: str\n    pub source_arch: str\n    pub source_fingerprint: str\n    pub observed_features: Vec<str>\n}\n\npub fn manifest() -> CraftManifest {\n    CraftManifest {\n        name: \"${pkg}\",\n        source_format: \"${src_fmt}\",\n        source_arch: \"${src_arch}\",\n        source_fingerprint: \"${src_fp}\",\n        observed_features: [\n${feat_lines}        ],\n    }\n}\n\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let enc = std.json.encode(manifest())\n        std.sys.Stdio.write_out(\"$${enc}\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n        0u8\n    }\n}\n\ntest \"crafted Blood reconstruction manifest is non-empty\" {\n    let m = manifest()\n    assert m.name == \"${pkg}\"\n}\n"
+    let spec_blood = "namespace ${pkg}.spec\n\n@derive(std.Json, Eq, Show)\npub struct CraftManifest {\n    pub name: str\n    pub version: str\n    pub source_format: str\n    pub source_arch: str\n    pub source_fingerprint: str\n    pub observed_features: Vec<str>\n}\n\npub fn manifest() -> CraftManifest {\n    CraftManifest {\n        name: \"${pkg}\",\n        version: \"0.1.0\",\n        source_format: \"${src_fmt}\",\n        source_arch: \"${src_arch}\",\n        source_fingerprint: \"${src_fp}\",\n        observed_features: [\n${feat_lines}        ],\n    }\n}\n"
+
+    let main_blood = "namespace ${pkg}\n\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let args = std.os.args()\n        let cmd = if args.len() > 0 { args[0] } else { \"json\" }\n        let m = ${pkg}.spec.manifest()\n        match cmd {\n            \"version\" => {\n                std.sys.Stdio.write_out(\"$${m.name} $${m.version}\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n                0u8\n            }\n            \"check\" => {\n                std.sys.Stdio.write_out(\"ok: $${m.name} ($${m.source_format}, $${m.observed_features.len()} features)\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n                0u8\n            }\n            _ => {\n                let enc = std.json.encode(m)\n                std.sys.Stdio.write_out(\"$${enc}\\n\") catch { std.sys.IoError { .. } => return 1u8 }\n                0u8\n            }\n        }\n    }\n}\n\ntest \"crafted multi-module Blood reconstruction manifest is valid\" {\n    let m = ${pkg}.spec.manifest()\n    assert m.name == \"${pkg}\"\n    assert m.version == \"0.1.0\"\n}\n"
+
+    let gitignore_txt = "${pkg}\n.blood/\n*.tmp\n"
 
     let spec_out = std.bytes.Bytes.new()
     spec_out.push_str("# Clean-Room Blood Reconstruction Spec: ${pkg}\n\n")
@@ -137,19 +143,29 @@ pub fn scaffold_and_build_blood(
     let spec_md = spec_out.to_str() ?? ""
 
     let p_pkg = std.path.join(out_dir, "package.blood")
+    let p_spec_b = std.path.join(out_dir, "spec.blood")
     let p_main = std.path.join(out_dir, "main.blood")
     let p_spec = std.path.join(out_dir, "SPEC.md")
+    let p_gi = std.path.join(out_dir, ".gitignore")
     let b_pkg = std.bytes.of_str(pkg_blood)
+    let b_spec_b = std.bytes.of_str(spec_blood)
     let b_main = std.bytes.of_str(main_blood)
     let b_spec = std.bytes.of_str(spec_md)
+    let b_gi = std.bytes.of_str(gitignore_txt)
     std.sys.Fs.write_atomic(p_pkg, b_pkg.view_of()) catch {
         std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_package_failed" }
+    }
+    std.sys.Fs.write_atomic(p_spec_b, b_spec_b.view_of()) catch {
+        std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_spec_blood_failed" }
     }
     std.sys.Fs.write_atomic(p_main, b_main.view_of()) catch {
         std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_main_failed" }
     }
     std.sys.Fs.write_atomic(p_spec, b_spec.view_of()) catch {
         std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_spec_failed" }
+    }
+    std.sys.Fs.write_atomic(p_gi, b_gi.view_of()) catch {
+        std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_gitignore_failed" }
     }
 
     let bin_path = std.path.join(out_dir, pkg)
@@ -160,8 +176,10 @@ pub fn scaffold_and_build_blood(
             out_dir,
             binary_path: bin_path,
             check_ok: false,
+            lint_ok: false,
             test_ok: false,
             build_ok: false,
+            reaproof_grade: "",
             build_log: "scaffolded_only",
             parity_percent: 0,
         }
@@ -171,7 +189,7 @@ pub fn scaffold_and_build_blood(
     let agent_log = ""
     let ag = std.text.ascii_lower_str(req.agent_cli.trim())
     if ag == "claude" || ag == "codex" || ag == "grok" {
-        let prompt = "Read SPEC.md and main.blood in this directory and expand main.blood into a clean, idiomatic Blood v0.0.26 implementation matching the clean-room spec. Keep blood check and blood test green."
+        let prompt = "Read SPEC.md, spec.blood, and main.blood in this directory and expand them into a clean, idiomatic Blood v0.0.26 implementation matching the clean-room spec. Keep blood check, blood lint, and blood test green."
         let (prog, a_args): (str, Vec<str>) = match ag {
             "codex" => ("codex", ["exec", prompt])
             "grok" => ("grok", ["-p", prompt])
@@ -181,6 +199,7 @@ pub fn scaffold_and_build_blood(
         agent_log = "agent(${ag}): ${alog}\n"
     }
     let (chk_ok, chk_log) = run_blood_step(blood_bin, ["check"], out_dir)
+    let (lnt_ok, lnt_log) = if chk_ok { run_blood_step(blood_bin, ["lint"], out_dir) } else { (false, "skipped") }
     let (tst_ok, tst_log) = if chk_ok { run_blood_step(blood_bin, ["test"], out_dir) } else { (false, "skipped") }
     let (bld_ok, bld_log) = if tst_ok { run_blood_step(blood_bin, ["build", "-o", bin_path.clone()], out_dir) } else { (false, "skipped") }
 
@@ -191,15 +210,24 @@ pub fn scaffold_and_build_blood(
         }
     } else { 0 }
 
+    let grade = if bld_ok {
+        match (try blood_craft_anything.oracle_harden.reaproof_audit_file(bin_path)) {
+            .Ok(hr) => hr.grade
+            .Err(_) => "?"
+        }
+    } else { "N/A" }
+
     BuildBloodResult {
-        ok: chk_ok && tst_ok && bld_ok,
+        ok: chk_ok && lnt_ok && tst_ok && bld_ok,
         project_name: pkg,
         out_dir,
         binary_path: bin_path,
         check_ok: chk_ok,
+        lint_ok: lnt_ok,
         test_ok: tst_ok,
         build_ok: bld_ok,
-        build_log: "${agent_log}check: ${chk_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
+        reaproof_grade: grade,
+        build_log: "${agent_log}check: ${chk_log}\nlint: ${lnt_log}\ntest: ${tst_log}\nbuild: ${bld_log}",
         parity_percent: parity,
     }
 }
@@ -217,7 +245,9 @@ test "builder scaffolds clean-room Blood reconstruction project and sanitizes pa
         }, inv)
         assert res.ok
         assert std.sys.Fs.exists("/crafted-out/package.blood")?
+        assert std.sys.Fs.exists("/crafted-out/spec.blood")?
         assert std.sys.Fs.exists("/crafted-out/main.blood")?
         assert std.sys.Fs.exists("/crafted-out/SPEC.md")?
+        assert std.sys.Fs.exists("/crafted-out/.gitignore")?
     }
 }

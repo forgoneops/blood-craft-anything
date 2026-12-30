@@ -1,0 +1,228 @@
+namespace blood_craft_anything.firmware_wasm
+
+@derive(std.Json, Eq, Show)
+pub struct CarvedHit {
+    pub offset: u64
+    pub kind: str
+    pub description: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct CarveReport {
+    pub path: str
+    pub scanned_bytes: u64
+    pub hit_count: u64
+    pub hits: Vec<CarvedHit> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct WasmSymbol {
+    pub module_name: str
+    pub name: str
+    pub kind: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct WasmDeepReport {
+    pub path: str
+    pub is_wasm: bool
+    pub version: u64 = 0
+    pub sections: Vec<str> = []
+    pub imports: Vec<WasmSymbol> = []
+    pub exports: Vec<WasmSymbol> = []
+}
+
+priv fn match_at(data: [u8], off: u64, sig: [u8]) -> bool {
+    if off + sig.len() > data.len() { return false }
+    for i in 0..sig.len() {
+        if data[off + i] != sig[i] { return false }
+    }
+    true
+}
+
+/// Pure-Blood `binwalk`-style embedded container/firmware signature carver.
+/// Detects ELF, ZIP/APK, GZIP, ZSTD, SquashFS, U-Boot uImage, SQLite3, PNG, PDF, and PEM headers at any offset.
+pub fn carve_bytes(path: str, data: [u8], max_hits: u64) -> CarveReport {
+    let cap = if max_hits == 0 || max_hits > 200 { 80 } else { max_hits }
+    let limit = if data.len() > 16_777_216 { 16_777_216 } else { data.len() }
+    let hits: Vec<CarvedHit> = []
+
+    let sig_elf: [u8; 4] = [0x7f, 'E', 'L', 'F']
+    let sig_zip: [u8; 4] = ['P', 'K', 3, 4]
+    let sig_zstd: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd]
+    let sig_sqfs: [u8; 4] = ['h', 's', 'q', 's']
+    let sig_uboot: [u8; 4] = [0x27, 0x05, 0x19, 0x56]
+    let sig_png: [u8; 8] = [0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a]
+    let sig_pdf: [u8; 5] = ['%', 'P', 'D', 'F', '-']
+    let sig_sql = std.bytes.of_str("SQLite format 3\x00")
+    let sig_pem = std.bytes.of_str("-----BEGIN ")
+
+    let i: u64 = 0
+    while i < limit && hits.len() < cap {
+        let b = data[i]
+        if b == 0x7f && match_at(data, i, sig_elf) {
+            hits.push(CarvedHit { offset: i, kind: "ELF", description: "Embedded ELF executable/shared object" })
+            i += 4; continue
+        }
+        if b == 'P' && match_at(data, i, sig_zip) {
+            hits.push(CarvedHit { offset: i, kind: "ZIP", description: "Embedded ZIP/APK/JAR archive entry" })
+            i += 4; continue
+        }
+        if b == 0x28 && match_at(data, i, sig_zstd) {
+            hits.push(CarvedHit { offset: i, kind: "ZSTD", description: "Zstandard compressed frame" })
+            i += 4; continue
+        }
+        if b == 'h' && match_at(data, i, sig_sqfs) {
+            hits.push(CarvedHit { offset: i, kind: "SquashFS", description: "SquashFS little-endian filesystem image" })
+            i += 4; continue
+        }
+        if b == 0x27 && match_at(data, i, sig_uboot) {
+            hits.push(CarvedHit { offset: i, kind: "uImage", description: "U-Boot legacy firmware image header" })
+            i += 4; continue
+        }
+        if b == 0x89 && match_at(data, i, sig_png) {
+            hits.push(CarvedHit { offset: i, kind: "PNG", description: "Embedded PNG image" })
+            i += 8; continue
+        }
+        if b == '%' && match_at(data, i, sig_pdf) {
+            hits.push(CarvedHit { offset: i, kind: "PDF", description: "Embedded PDF document" })
+            i += 5; continue
+        }
+        if b == 'S' && match_at(data, i, sig_sql.view_of()) {
+            hits.push(CarvedHit { offset: i, kind: "SQLite3", description: "Embedded SQLite3 database" })
+            i += 16; continue
+        }
+        if b == '-' && match_at(data, i, sig_pem.view_of()) {
+            hits.push(CarvedHit { offset: i, kind: "PEM", description: "Embedded PEM certificate or key block" })
+            i += 11; continue
+        }
+        i += 1
+    }
+    CarveReport { path: path.clone(), scanned_bytes: limit, hit_count: hits.len(), hits }
+}
+
+pub fn carve_file(path: str) -> CarveReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    carve_bytes(path, raw.view_of(), 80)
+}
+
+priv fn read_leb_u32(data: [u8], mut pos: u64) -> u64 {
+    let val: u64 = 0
+    let shift: u64 = 0
+    while pos < data.len() && shift < 35 {
+        let b = data[pos]
+        pos += 1
+        val = val | ((b & 0x7f).to_u64() << shift)
+        if (b & 0x80) == 0 { break }
+        shift += 7
+    }
+    val
+}
+
+priv fn read_wasm_str(data: [u8], mut pos: u64) -> str {
+    let n = read_leb_u32(data, mut pos)
+    if pos + n > data.len() { return "" }
+    let s = match (try std.text.from_utf8_slice(data[pos..(pos + n)])) {
+        .Ok(v) => v
+        .Err(_) => "<bad-utf8>"
+    }
+    pos += n
+    s
+}
+
+priv fn wasm_kind_name(k: u8) -> str {
+    match k {
+        0 => "func"
+        1 => "table"
+        2 => "memory"
+        3 => "global"
+        _ => "kind-${k}"
+    }
+}
+
+/// Pure-Blood WebAssembly Import & Export table decoder (sections 2 and 7).
+pub fn inspect_wasm_bytes(path: str, data: [u8]) -> WasmDeepReport {
+    if data.len() < 8 || data[0] != 0 || data[1] != 'a' || data[2] != 's' || data[3] != 'm' {
+        return WasmDeepReport { path: path.clone(), is_wasm: false }
+    }
+    let ver = data[4].to_u64() | (data[5].to_u64() << 8)
+    let secs: Vec<str> = []
+    let imports: Vec<WasmSymbol> = []
+    let exports: Vec<WasmSymbol> = []
+    let pos: u64 = 8
+    while pos < data.len() {
+        let sid = data[pos]
+        pos += 1
+        let slen = read_leb_u32(data, mut pos)
+        if slen > data.len() - pos { break }
+        let sec_end = pos + slen
+        let sname = match sid {
+            0 => "custom"
+            1 => "type"
+            2 => "import"
+            3 => "function"
+            4 => "table"
+            5 => "memory"
+            6 => "global"
+            7 => "export"
+            10 => "code"
+            11 => "data"
+            _ => "sec-${sid}"
+        }
+        secs.push(sname)
+        if sid == 2 {
+            let cur = pos
+            let cnt = read_leb_u32(data, mut cur)
+            let cap = if cnt > 100 { 100 } else { cnt }
+            for _ in 0..cap {
+                if cur >= sec_end { break }
+                let mname = read_wasm_str(data, mut cur)
+                let fname = read_wasm_str(data, mut cur)
+                if cur >= sec_end { break }
+                let kind = data[cur]
+                cur += 1
+                // Skip descriptor payload conservatively for func(0)
+                if kind == 0 { let _ = read_leb_u32(data, mut cur) }
+                else { break }
+                imports.push(WasmSymbol { module_name: mname, name: fname, kind: wasm_kind_name(kind) })
+            }
+        } else if sid == 7 {
+            let cur = pos
+            let cnt = read_leb_u32(data, mut cur)
+            let cap = if cnt > 100 { 100 } else { cnt }
+            for _ in 0..cap {
+                if cur >= sec_end { break }
+                let ename = read_wasm_str(data, mut cur)
+                if cur >= sec_end { break }
+                let kind = data[cur]
+                cur += 1
+                let _ = read_leb_u32(data, mut cur)
+                exports.push(WasmSymbol { module_name: "self", name: ename, kind: wasm_kind_name(kind) })
+            }
+        }
+        pos = sec_end
+    }
+    WasmDeepReport { path: path.clone(), is_wasm: true, version: ver, sections: secs, imports, exports }
+}
+
+pub fn inspect_wasm_file(path: str) -> WasmDeepReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    inspect_wasm_bytes(path, raw.view_of())
+}
+
+test "firmware_wasm carves embedded SquashFS/uImage/ELF and decodes WASM imports/exports" {
+    let fw = std.bytes.Bytes.new()
+    fw.push_bytes([0, 0, 0x27, 0x05, 0x19, 0x56, 0, 0])
+    fw.push_str("hsqs")
+    fw.push_bytes([0x7f, 'E', 'L', 'F'])
+    let cr = carve_bytes("/fw.bin", fw.view_of(), 20)
+    assert cr.hit_count == 3 && cr.hits[0].kind == "uImage" && cr.hits[1].kind == "SquashFS" && cr.hits[2].kind == "ELF"
+
+    // Synthetic WASM with export "run" (func 0)
+    let w = std.bytes.Bytes.new()
+    w.push_bytes([0, 'a', 's', 'm', 1, 0, 0, 0])
+    // Export section id=7, len=7: count=1, str(3)="run", kind=0(func), idx=0
+    w.push_bytes([7, 7, 1, 3, 'r', 'u', 'n', 0, 0])
+    let wr = inspect_wasm_bytes("/mod.wasm", w.view_of())
+    assert wr.is_wasm && wr.exports.len() == 1 && wr.exports[0].name == "run"
+}

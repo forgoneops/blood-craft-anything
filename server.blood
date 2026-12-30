@@ -72,6 +72,7 @@ pub layer CraftApp(
         b.add(.Post, "/api/tool", 3)?
         b.add(.Post, "/api/settings/deep", 4)?
         b.add(.Get, "/api/report", 5)?
+        b.add(.Get, "/api/report.sarif", 6)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -84,7 +85,7 @@ pub layer CraftApp(
             }
             1 => {
                 let deep = std.sync.Shared.with_mutex(state, { st => st.policy.deep_mode })
-                harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "0.1.0", deep_mode: deep }))
+                harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "1.0.0", deep_mode: deep }))
             }
             2 => {
                 let resp = std.sync.Shared.with_mutex(state, { st =>
@@ -110,7 +111,7 @@ pub layer CraftApp(
                 let body = req.json<DeepModeRequest>() catch { http.Answered { answer } => return harden(answer) }
                 std.sync.Shared.with_mutex(state, { mut st =>
                     st.policy.deep_mode = body.deep_mode
-                    harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "0.1.0", deep_mode: st.policy.deep_mode }))
+                    harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "1.0.0", deep_mode: st.policy.deep_mode }))
                 })
             }
             5 => {
@@ -118,6 +119,12 @@ pub layer CraftApp(
                     blood_craft_anything.evidence.render_report_markdown(st.investigation)
                 })
                 harden(http.Response.text(200, move md).with_content_type("text/markdown; charset=utf-8"))
+            }
+            6 => {
+                let sarif = std.sync.Shared.with_mutex(state, { st =>
+                    blood_craft_anything.evidence.render_report_sarif(st.investigation)
+                })
+                harden(http.Response.text(200, move sarif).with_content_type("application/sarif+json; charset=utf-8"))
             }
             _ => harden(http.Response.error_json(404, "not_found", "Unknown route"))
         }
