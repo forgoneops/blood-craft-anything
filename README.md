@@ -143,7 +143,9 @@ blood-craft-anything full-audit ./target                         # single-pass e
 
 ## Investigation snapshots
 
-Run `blood-craft-anything snapshot NEW_DIR --data-dir WORKSPACE` with an existing writable parent and a fresh destination. This copies only the saved `investigation.json`, preserves its bytes and checks the decoded state after writing. It does not include media, open in-memory edits or other project files. A failed operation may leave an incomplete destination. Do not use it unless verification succeeded. Use `report --data-dir NEW_DIR` to inspect the copy, or `serve --data-dir NEW_DIR` to continue separately.
+Before switching to a copy, run `blood-craft-anything snapshot-diff SNAPSHOT_DIR --data-dir WORKSPACE`. Read the output from left to right: current workspace → saved copy. A changed section with equal counts means content or order changed. The preview also compares how many findings qualify for reports. It prints no note text or record IDs, writes nothing and does not restore files. Both saved investigations must be readable and valid (8 MiB each at most). If only formatting or unknown fields differ, the preview distinguishes this from an exact match.
+
+Run `blood-craft-anything snapshot NEW_DIR --data-dir WORKSPACE` with an existing writable parent and a fresh destination. This copies only the saved `investigation.json`, validates the source, then reads the copy back and checks every byte. It does not include media, open in-memory edits or other project files. A failed operation may leave an incomplete destination. Do not use it unless verification succeeded. Use `report --data-dir NEW_DIR` to inspect the copy, or `serve --data-dir NEW_DIR` to continue separately.
 
 ## killsh0t: shared shot notes
 
