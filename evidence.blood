@@ -335,10 +335,38 @@ pub fn append_journal(mut state: InvestigationState, tool: str, summary: str, ok
     }
 }
 
+pub struct ReportSelection {
+    pub rows: Vec<u64> = []
+    pub omitted: u64 = 0
+}
+
+/// Recheck saved references without changing the workspace. A citation must
+/// identify exactly one record, even when a file was edited outside the app.
+pub fn select_findings(state: InvestigationState) -> ReportSelection {
+    let seen = Set.new<str>()
+    let ambiguous = Set.new<str>()
+    for ev in state.evidence {
+        if !seen.insert(ev.id.clone()) { let _ = ambiguous.insert(ev.id.clone()) }
+    }
+    let selected = ReportSelection {}
+    for i in 0..state.findings.len() {
+        let ids = state.findings[i].evidence_ids
+        let valid = !ids.is_empty()
+        for id in ids {
+            if id.trim().is_empty() || !seen.contains(id) || ambiguous.contains(id) {
+                valid = false
+                break
+            }
+        }
+        if valid { selected.rows.push(i) } else { selected.omitted += 1 }
+    }
+    selected
+}
+
 /// Renders an evidence-grounded Markdown investigation report built strictly from recorded findings.
 pub fn render_report_markdown(state: InvestigationState) -> str {
     let out = std.bytes.Bytes.new()
-    out.push_str("# Blood Craft Anything — Investigation Report\n\n")
+    out.push_str("# BloodCraft Anything — Investigation Report\n\n")
     if !state.brief.question.is_empty() {
         out.push_str("## Brief\n- **Question:** ${state.brief.question}\n")
         if !state.brief.purpose.is_empty() { out.push_str("- **Purpose:** ${state.brief.purpose}\n") }
@@ -349,8 +377,13 @@ pub fn render_report_markdown(state: InvestigationState) -> str {
     for t in state.targets {
         out.push_str("- `${t.id}`: `${t.path}` — **${t.format}** (${t.size_bytes} bytes, fp `${t.fingerprint}`)\n")
     }
-    out.push_str("\n## Evidence-Backed Findings (${state.findings.len()})\n")
-    for f in state.findings {
+    let selected = select_findings(state)
+    out.push_str("\n## Evidence-Backed Findings (${selected.rows.len()}/${state.findings.len()})\n")
+    if selected.omitted > 0 {
+        out.push_str("Omitted ${selected.omitted} findings with missing or ambiguous evidence references.\n\n")
+    }
+    for i in selected.rows {
+        let f = state.findings[i]
         let cites = std.text.join(f.evidence_ids, ", ")
         out.push_str("- **[${f.id}]** (${f.kind}) ${f.statement} — _evidence: ${cites}_\n")
     }
@@ -381,7 +414,6 @@ priv struct SarifResult {
 @derive(std.Json)
 priv struct SarifDriver {
     name: str
-    version: str
     informationUri: str
 }
 
@@ -390,16 +422,25 @@ priv struct SarifTool {
     driver: SarifDriver
 }
 
+@derive(std.Json, Copy)
+priv struct ReportCounts {
+    totalFindings: u64
+    omittedMissingOrAmbiguousEvidence: u64
+}
+
 @derive(std.Json)
 priv struct SarifRun {
+    properties: ReportCounts
     tool: SarifTool
     results: Vec<SarifResult>
 }
 
 /// Renders a valid SARIF 2.1.0 JSON log from recorded evidence-backed findings.
 pub fn render_report_sarif(state: InvestigationState) -> str {
+    let selected = select_findings(state)
     let results: Vec<SarifResult> = []
-    for f in state.findings {
+    for i in selected.rows {
+        let f = state.findings[i]
         let cites = std.text.join(f.evidence_ids, ", ")
         let lvl = match f.kind {
             .Observed => "warning"
@@ -413,10 +454,10 @@ pub fn render_report_sarif(state: InvestigationState) -> str {
         })
     }
     let run = SarifRun {
+        properties: ReportCounts { totalFindings: state.findings.len(), omittedMissingOrAmbiguousEvidence: selected.omitted },
         tool: SarifTool {
             driver: SarifDriver {
-                name: "Blood Craft Anything",
-                version: "4.0.0",
+                name: "BloodCraft Anything",
                 informationUri: "https://github.com/forgoneops/blood-craft-anything",
             },
         },
@@ -431,6 +472,10 @@ priv const MAX_STATE_BYTES: u64 = 8_388_608
 
 pub fn load_or_init(path: str) -> InvestigationState needs { std.sys.Fs } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { return default_state() }
+    load_saved(path)?
+}
+
+pub fn load_saved(path: str) -> InvestigationState needs { std.sys.Fs } fails { std.sys.IoError } {
     let raw = std.sys.Fs.read_regular_bounded(path, MAX_STATE_BYTES)?
     if (try raw.to_str()) is .Ok(txt) {
         if (try std.json.decode<InvestigationState>(txt)) is .Ok(st) {
@@ -454,6 +499,7 @@ pub fn save_atomic(path: str, state: InvestigationState) needs { std.sys.Fs } fa
 
 test "journal sequence survives retention and invalid files never become empty investigations" {
     provide { std.sys.MemFs } {
+        assert (try load_saved("/case.json")).is_err()
         let state = load_or_init("/case.json")?
         for i in 0..252 { append_journal(mut state, "note", "ok", true, i) }
         assert state.journal.len() == 250 && state.journal[249].seq == 252
@@ -485,7 +531,7 @@ test "evidence store enforces evidence-backed findings and renders report" {
     assert f.evidence_ids.len() == 1
 
     let .Some(h) = record_hypothesis(mut st, HypothesisDraft { claim: "Uses static linking", prediction: "No PT_INTERP" }, 30) else { fail std.NotFound {} }
-    assert update_hypothesis(mut st, h.id, .Refuted, [ev.id])
+    assert update_hypothesis(mut st, h.id, .Refuted, [ev.id.clone()])
     assert add_unknown(mut st, "Does it phone home?", "static scan only") is .Some(_)
     write_handoff(mut st, "Continue with dynamic string audit.")
     let md = render_report_markdown(st)
@@ -493,6 +539,14 @@ test "evidence store enforces evidence-backed findings and renders report" {
     assert md.contains("ev-1")
     let sarif = render_report_sarif(st)
     assert sarif.contains("\"version\":\"2.1.0\"")
-    assert sarif.contains("Blood Craft Anything")
+    assert sarif.contains("BloodCraft Anything")
     assert sarif.contains("x86_64 Linux ELF binary")
+
+    st.findings.push(Finding { id: "broken", statement: "Unsupported middle row", evidence_ids: [ev.id.clone(), "missing"] })
+    st.findings.push(Finding { id: "last", statement: "Last valid row", evidence_ids: [ev.id] })
+    let partial = render_report_markdown(st)
+    assert partial.contains("2/3") && partial.contains("Last valid row") && !partial.contains("Unsupported middle row")
+    let log = render_report_sarif(st)
+    assert log.contains("Last valid row") && !log.contains("Unsupported middle row")
+    assert log.contains("\"omittedMissingOrAmbiguousEvidence\":1")
 }

@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "5.0.0"
+pub const BUILD_LABEL: str = "dev"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -63,45 +63,67 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     let agent_cli = ""
     let arg1 = ""
     let arg2 = ""
+    let literal = false
+    let has_command = false
+    let operands: u64 = 0
     let i: u64 = 0
     while i < args.len() {
         let a = args[i]
-        if a == "serve" || a == "mcp" || a == "triage" || a == "strings" || a == "compare" || a == "rebuild-check" || a == "build-blood" || a == "craft" || a == "pipeline" || a == "elf-sections" || a == "pe-sections" || a == "macho" || a == "dex" || a == "hexdump" || a == "byte-search" || a == "symbols" || a == "disasm" || a == "zip" || a == "asar" || a == "sqlite" || a == "js-scan" || a == "oracle" || a == "reaproof" || a == "har-map" || a == "extract-taste" || a == "graph" || a == "iocs" || a == "engines" || a == "rizin-funcs" || a == "x86-scan" || a == "arm64-scan" || a == "ghidra" || a == "pcap" || a == "carve" || a == "wasm" || a == "java-class" || a == "dotnet" || a == "sarif" || a == "ai-model" || a == "game-archive" || a == "pyc" || a == "runtime" || a == "sourcemap" || a == "bplist" || a == "checksec" || a == "certs" || a == "yara" || a == "sbom" || a == "heatmap" || a == "pseudo-c" || a == "xrefs" || a == "attack-surface" || a == "tar-cpio" || a == "elf-rwx" || a == "sqlite-pure" || a == "batch-audit" || a == "patch-diff" || a == "web-md" || a == "web-html" || a == "web-shot" || a == "arm64-pseudo-c" || a == "demangle" || a == "full-audit" || a == "pdf-inspect" || a == "graph-svg" || a == "regex-scan" || a == "jwt-inspect" || a == "dwarf-lines" || a == "pe-imports" || a == "ar-list" || a == "proto-decode" || a == "git-forensics" || a == "report-html" || a == "cbor-decode" || a == "msgpack-decode" || a == "xor-scan" || a == "b64-harvest" || a == "config-audit" || a == "hash-file" || a == "imphash" || a == "isa-audit" || a == "tls-scan" || a == "apk-perms" || a == "apple-entitlements" || a == "swift-symbols" || a == "api-discover" || a == "web-links" || a == "web-meta" || a == "strings-stats" || a == "sarif-audit" || a == "ui-audit" || a == "design-tokens" || a == "poison-scan" || a == "port" || a == "port-ir" || a == "behavior-observe" || a == "behavior-verify" || a == "council" || a == "harness" || a == "bleed" || a == "export-skill" || a == "doctor" || a == "version" || a == "--help" || a == "-h" {
-            command = a.clone()
-        } else if a == "--agent" {
-            if i + 1 >= args.len() { fail CliError { message: "missing value for --agent" } }
+        if !literal && a == "--" {
+            if !has_command { fail CliError { message: "expected a command before --" } }
+            literal = true
+        } else if !literal && (a == "--help" || a == "-h" || a == "--version") {
+            command = if a == "--version" { "version" } else { "--help" }
+            has_command = true
+        } else if !literal && a == "--agent" {
+            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --agent" } }
             i += 1
             agent_cli = args[i].clone()
-        } else if a == "--deep" {
+        } else if !literal && a == "--deep" {
             deep_mode = true
-        } else if a == "--all-tools" {
+        } else if !literal && a == "--all-tools" {
             all_tools = true
-        } else if a == "--port" {
-            if i + 1 >= args.len() { fail CliError { message: "missing value for --port" } }
+        } else if !literal && a == "--port" {
+            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --port" } }
             i += 1
             let p = std.num.parse_u64(args[i]) catch {
                 std.Malformed { .. } | std.Overflow { .. } => fail CliError { message: "invalid --port" }
             }
             if p < 1 || p > 65535 { fail CliError { message: "--port out of range" } }
             port = p.to_u16()
-        } else if a == "--data-dir" {
-            if i + 1 >= args.len() { fail CliError { message: "missing value for --data-dir" } }
+        } else if !literal && a == "--data-dir" {
+            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --data-dir" } }
             i += 1
             data_dir = args[i].clone()
-        } else if a == "--read-root" || a == "--automation-read-root" {
-            if i + 1 >= args.len() { fail CliError { message: "missing value for --read-root" } }
+        } else if !literal && (a == "--read-root" || a == "--automation-read-root") {
+            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --read-root" } }
             i += 1
             read_root = args[i].clone()
-        } else if arg1.is_empty() {
-            arg1 = a.clone()
-        } else if arg2.is_empty() {
-            arg2 = a.clone()
+        } else if !literal && a.starts_with("--") {
+            fail CliError { message: "unknown option: ${a}" }
+        } else if !has_command {
+            command = a.clone()
+            has_command = true
         } else {
-            fail CliError { message: "unexpected argument: ${a}" }
+            if operands == 0 { arg1 = a.clone() } else if operands == 1 { arg2 = a.clone() } else {
+                fail CliError { message: "unexpected argument: ${a}" }
+            }
+            operands += 1
         }
         i += 1
     }
+    if operands > 0 && (command == "report" || command == "report-html" || command == "sarif" || command == "doctor" || command == "serve" || command == "mcp") {
+        fail CliError { message: "${command} takes no positional arguments; use --data-dir DIR for a workspace" }
+    }
     CliConfig { command, port, data_dir, deep_mode, all_tools, read_root, agent_cli, arg1, arg2 }
+}
+
+test "command names and literal options remain operands" {
+    provide { std.sys.Env.Empty } {
+        let args: Vec<str> = ["compare", "doctor", "--", "--version"]
+        let cfg = parse_cli(args.view_of())?
+        assert cfg.command == "compare" && cfg.arg1 == "doctor" && cfg.arg2 == "--version"
+    }
 }
 
 pub fn main() -> u8 {
@@ -119,11 +141,11 @@ pub fn main() -> u8 {
         pol.write_root = cfg.data_dir.clone()
         match cfg.command {
             "version" => {
-                std.sys.Stdio.write_out("blood-craft-anything ${VERSION} (Blood native)\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("BloodCraft Anything (Blood native)\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "--help" | "-h" => {
-                std.sys.Stdio.write_out("blood-craft-anything ${VERSION}\nUsage: blood-craft-anything [serve|mcp|triage|strings|elf-sections|pe-sections|macho|dex|hexdump|byte-search|symbols|disasm|x86-scan|arm64-scan|ghidra|zip|asar|sqlite|js-scan|pcap|carve|wasm|java-class|dotnet|oracle|reaproof|har-map|extract-taste|graph|iocs|engines|rizin-funcs|sarif|compare|rebuild-check|build-blood|pipeline|doctor|version] [--deep] [--all-tools] [--agent claude|codex|grok] [--read-root DIR] [--port N]\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("BloodCraft Anything\nUsage: blood-craft-anything COMMAND [OPTIONS] [--] [ARGS]\nWorkspace: doctor (default), serve, mcp, report (Markdown), report-html, sarif\nOptions: --data-dir DIR, --port N, --read-root DIR, --agent NAME, --deep, --all-tools, --version, --help\nCommands: ai-model, api-discover, apk-perms, apple-entitlements, ar-list, arm64-pseudo-c, arm64-scan, asar, attack-surface, b64-harvest, batch-audit, behavior-observe, behavior-verify, bleed, bplist, build-blood, byte-search, carve, cbor-decode, certs, checksec, compare, config-audit, council, craft, demangle, design-tokens, dex, disasm, doctor, dotnet, dwarf-lines, elf-rwx, elf-sections, engines, export-skill, extract-taste, full-audit, game-archive, ghidra, git-forensics, graph, graph-svg, har-map, harness, hash-file, heatmap, hexdump, imphash, iocs, isa-audit, java-class, js-scan, jwt-inspect, macho, mcp, msgpack-decode, oracle, patch-diff, pcap, pdf-inspect, pe-imports, pe-sections, pipeline, poison-scan, port, port-ir, proto-decode, pseudo-c, pyc, reaproof, rebuild-check, regex-scan, report, report-html, rizin-funcs, runtime, sarif, sarif-audit, sbom, serve, sourcemap, sqlite, sqlite-pure, strings, strings-stats, swift-symbols, symbols, tar-cpio, tls-scan, triage, ui-audit, version, wasm, web-html, web-links, web-md, web-meta, web-shot, x86-scan, xor-scan, xrefs, yara, zip\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "elf-sections" => {
@@ -264,7 +286,7 @@ pub fn main() -> u8 {
                 let engs = blood_craft_anything.ioc_bridges.probe_re_engines()
                 let found_n: u64 = 0
                 for e in engs { if e.found { found_n += 1 } }
-                std.sys.Stdio.write_out("blood-craft-anything doctor\n  version: ${VERSION}\n  data_dir: ${cfg.data_dir}\n  tools_registered: ${tools.len()}\n  re_engines_found: ${found_n}/${engs.len()}\n  deep_mode: ${cfg.deep_mode}\n  status: OK\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("blood-craft-anything doctor\n  data_dir: ${cfg.data_dir}\n  tools_registered: ${tools.len()}\n  re_engines_found: ${found_n}/${engs.len()}\n  deep_mode: ${cfg.deep_mode}\n  status: OK\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "iocs" => {
@@ -333,10 +355,27 @@ pub fn main() -> u8 {
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 if rep.is_dotnet { 0u8 } else { 1u8 }
             }
-            "sarif" => {
-                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
-                let sarif = blood_craft_anything.evidence.render_report_sarif(eng.investigation)
-                std.sys.Stdio.write_out("${sarif}\n") catch { std.sys.IoError { .. } => return 1u8 }
+            "report" | "report-html" | "sarif" => {
+                let path = std.path.join_in(std.path.host_flavor(), cfg.data_dir, "investigation.json")
+                let state = blood_craft_anything.evidence.load_saved(path) catch {
+                    std.sys.IoError { kind: .NotFound, .. } => {
+                        std.sys.Stdio.eprintln("No saved investigation at ${path}. Check --data-dir before exporting.")
+                        return 1u8
+                    }
+                    std.sys.IoError { .. } => {
+                        std.sys.Stdio.eprintln("Cannot read investigation: ${path}. Check access, size and JSON format. The file was not changed.")
+                        return 1u8
+                    }
+                }
+                let body = match cfg.command {
+                    "sarif" => blood_craft_anything.evidence.render_report_sarif(state)
+                    "report-html" => blood_craft_anything.report_html.render_report_html(state)
+                    _ => blood_craft_anything.evidence.render_report_markdown(state)
+                }
+                std.sys.Stdio.write_out(body) catch { std.sys.IoError { .. } => return 1u8 }
+                if !body.ends_with("\n") {
+                    std.sys.Stdio.write_out("\n") catch { std.sys.IoError { .. } => return 1u8 }
+                }
                 0u8
             }
             "ai-model" => {
@@ -542,12 +581,6 @@ pub fn main() -> u8 {
                 let enc = std.json.encode(rep)
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 if rep.has_dotgit { 0u8 } else { 1u8 }
-            }
-            "report-html" => {
-                let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch { std.sys.IoError { .. } => return 1u8 }
-                let html = blood_craft_anything.report_html.render_report_html(eng.investigation)
-                std.sys.Stdio.write_out("${html}\n") catch { std.sys.IoError { .. } => return 1u8 }
-                0u8
             }
             "cbor-decode" => {
                 let rep = blood_craft_anything.wire_codecs_pro.inspect_cbor_file(cfg.arg1) catch { std.sys.IoError { .. } => return 1u8 }
@@ -789,7 +822,7 @@ pub fn main() -> u8 {
                 }
                 0u8
             }
-            _ => {
+            "serve" => {
                 let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch {
                     std.sys.IoError { .. } => return 1u8
                 }
@@ -807,13 +840,17 @@ pub fn main() -> u8 {
                         std.sys.IoError { .. } => return 1u8
                     }
                     defer signals.close() ?? ()
-                    std.sys.Stdio.eprintln("Blood Craft Anything listening on http://127.0.0.1:${cfg.port}")
+                    std.sys.Stdio.eprintln("BloodCraft Anything listening on http://127.0.0.1:${cfg.port}")
                     http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue }) catch {
                         std.sys.IoError { .. } => return 1u8
                         e => { std.sys.Stdio.eprintln("route conflict: $e"); return 1u8 }
                     }
                     0u8
                 }
+            }
+            _ => {
+                std.sys.Stdio.eprintln("blood-craft-anything: unknown command '${cfg.command}'; see --help")
+                2u8
             }
         }
     }
