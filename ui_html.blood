@@ -15,6 +15,49 @@ pub fn ledger_html(st: blood_craft_anything.evidence.InvestigationState) -> str 
     render_workspace(st, false, [], true)
 }
 
+// Legacy timestamps may be monotonic nanoseconds, not wall-clock milliseconds.
+// Preserve append order even across restarts and sequence rollover.
+priv fn timeline(st: blood_craft_anything.evidence.InvestigationState) -> str {
+    let n = st.journal.len()
+    let out = r#"<section class="card history" id="history"><h2>Session history</h2>"#
+    if n == 0 {
+        out.push("<p>No activity recorded yet.</p></section>")
+        return out
+    }
+    let start = n - std.num.min(n, 250)
+    let failed: u64 = 0
+    let rows = std.bytes.Bytes.new()
+    let i = n
+    while i > start {
+        i -= 1
+        let entry = st.journal[i]
+        if !entry.ok { failed += 1 }
+        let status = if entry.ok { "OK" } else { "Failed" }
+        let kind = if entry.ok { "success" } else { "failure" }
+        let tool = blood_craft_anything.report_html.esc_html(entry.tool)
+        let summary = blood_craft_anything.report_html.esc_html(entry.summary)
+        rows.push_str("<li class=\"$kind\"><strong>$status</strong> $tool <small class=\"muted mono\">#${entry.seq}</small><div>$summary</div></li>")
+    }
+    out.push("<p>${n - start} recent events · $failed failed · Newest first</p>")
+    if failed > 0 && failed < n - start {
+        out.push(r#"<input type="checkbox" id="failed-only"><label for="failed-only"> Show failures only</label>"#)
+    }
+    let events = rows.to_str() ?? ""
+    out.push("<ol>$events</ol><a href=\"#overview\">Back to overview</a></section>")
+    out
+}
+
+test "history renders escaped events newest first with a failure filter" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    assert ledger_html(st).contains("No activity recorded yet")
+    blood_craft_anything.evidence.append_journal(mut st, "first", "ok", true, 1000)
+    blood_craft_anything.evidence.append_journal(mut st, "<last>", "<script>", false, std.u64.MAX)
+    let page = ledger_html(st)
+    assert page.contains("Show failures only") && page.contains("2 recent events · 1 failed")
+    assert page.contains("&lt;script&gt;") && !page.contains("<script")
+    assert page.find("&lt;last&gt;")? < page.find("OK</strong> first")?
+}
+
 priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, deep: bool, tools: Vec<blood_craft_anything.engine.ToolsetInfo>, reader: bool) -> str {
     let selected = blood_craft_anything.evidence.select_findings(st)
     let backlinks = Map.new<u64, Vec<u64>>()
@@ -92,7 +135,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
     let findings = rows.to_str() ?? ""
     if reader {
         let head = page_head().replace("Workbench", "Investigation")
-        return "$head<main class=\"reader\"><nav class=\"citations\"><a href=\"/\">Workbench</a><a href=\"/ledger\">Refresh</a><a href=\"/api/report.html\">HTML report</a></nav><h1>Investigation · Read only</h1><div class=\"cols-2\"><section class=\"card\"><h2>Evidence (${st.evidence.len()})</h2>$evidence</section><section class=\"card\"><h2>Cited findings (${selected.rows.len()})</h2>$findings</section></div></main></body></html>"
+        return "$head<main class=\"reader\" id=\"overview\"><nav class=\"citations\"><a href=\"/\">Workbench</a><a href=\"/ledger\">Refresh</a><a href=\"#history\">Session history</a><a href=\"/api/report.html\">HTML report</a></nav><h1>Investigation · Read only</h1><div class=\"cols-2\"><section class=\"card\"><h2>Evidence (${st.evidence.len()})</h2>$evidence</section><section class=\"card\"><h2>Cited findings (${selected.rows.len()})</h2>$findings</section></div>${timeline(st)}</main></body></html>"
     }
     let total: u64 = 0
     let cards = std.bytes.Bytes.new()
@@ -383,6 +426,15 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .reader { max-width:1440px; margin:auto; padding:clamp(12px,3vw,42px); }
 .reader .card { min-width:0; }
+.history { margin-top:18px; overflow-wrap:anywhere; }
+.history ol { list-style:none; padding:0; }
+.history li { border-left:3px solid #65bfaa; padding:8px 14px; margin:10px 0; }
+.history .failure { border-color:var(--blush); }
+.history .failure strong { color:var(--blush); }
+.history small { display:block; margin:4px 0; }
+.history input { width:auto; accent-color:var(--blush); }
+.history label { display:inline; cursor:pointer; }
+#failed-only:checked ~ ol .success { display:none; }
 </style>
 </head>
 <body>"#

@@ -175,6 +175,8 @@ The second command exports plain text WebVTT for a compatible player. Supply a J
 
 Open `/ledger` on the local workbench server or choose **Read-only view** in Investigation. Follow **Sources** to an evidence record and **Cited by** back to any finding that cites it. The page uses no JavaScript. Refresh to see changes. Links refer to positions in the current snapshot, not permanent record IDs. This view does not change server permissions.
 
+Choose **Session history** or open `/ledger#history` to see up to 250 recent journal events, newest first. When both outcomes are present, **Show failures only** hides successful events without changing the saved journal. Sequence numbers are not timestamps. Older records can use different clock units, so this view uses append order rather than inferring dates.
+
 ## Workspace reports
 
 Use `blood-craft-anything report --data-dir DIR > report.md` to render saved findings and citations without starting a server. Substitute `report-html` for standalone HTML or `sarif` for CI. If `investigation.json` is missing, unreadable or malformed, export fails rather than presenting a blank report. Preserve the file and restore a valid backup before continuing.
