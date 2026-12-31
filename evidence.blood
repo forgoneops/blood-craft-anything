@@ -351,23 +351,25 @@ priv fn retain_journal(mut state: InvestigationState) {
 
 pub struct ReportSelection {
     pub rows: Vec<u64> = []
+    pub positions: Map<str, u64> = Map.new()
+    pub ambiguous: Set<str> = Set.new()
     pub omitted: u64 = 0
 }
 
 /// Recheck saved references without changing the workspace. A citation must
 /// identify exactly one record, even when a file was edited outside the app.
 pub fn select_findings(state: InvestigationState) -> ReportSelection {
-    let seen = Set.new<str>()
-    let ambiguous = Set.new<str>()
-    for ev in state.evidence {
-        if !seen.insert(ev.id.clone()) { let _ = ambiguous.insert(ev.id.clone()) }
-    }
     let selected = ReportSelection {}
+    for i in 0..state.evidence.len() {
+        let id = state.evidence[i].id
+        if selected.positions.contains(id) { let _ = selected.ambiguous.insert(id.clone()) }
+        selected.positions.insert(id.clone(), i)
+    }
     for i in 0..state.findings.len() {
         let ids = state.findings[i].evidence_ids
         let valid = !ids.is_empty()
         for id in ids {
-            if id.trim().is_empty() || !seen.contains(id) || ambiguous.contains(id) {
+            if id.trim().is_empty() || !selected.positions.contains(id) || selected.ambiguous.contains(id) {
                 valid = false
                 break
             }
