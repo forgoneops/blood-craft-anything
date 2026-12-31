@@ -408,6 +408,11 @@ pub fn dispatch(
                 _ => .Open
             }
             if !blood_craft_anything.evidence.update_hypothesis(mut state.investigation, arg.id, st, arg.evidence_ids) {
+                for h in state.investigation.hypotheses {
+                    if h.id == arg.id {
+                        return fail_result(tid, "invalid_evidence", "Each citation must identify exactly one evidence record. Hypothesis unchanged.")
+                    }
+                }
                 return fail_result(tid, "not_found", "Hypothesis not found")
             }
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(state.investigation.hypotheses) }
