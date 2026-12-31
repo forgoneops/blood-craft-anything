@@ -116,6 +116,12 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
         }
         i += 1
     }
+    if (command == "snapshot" || command == "video") && (operands != 1 || arg1.trim().is_empty()) {
+        fail CliError { message: "$command requires one path" }
+    }
+    if command == "video-vtt" && operands != 2 {
+        fail CliError { message: "Usage: video-vtt FILE.mp4 NOTES.json" }
+    }
     if operands > 0 && command == "version" {
         fail CliError { message: "version takes no positional arguments" }
     }
@@ -156,7 +162,7 @@ pub fn main() -> u8 {
                 0u8
             }
             "--help" | "-h" => {
-                std.sys.Stdio.write_out("BloodCraft Anything\nUsage: blood-craft-anything COMMAND [OPTIONS] [--] [ARGS]\nWorkspace: doctor (default), serve, mcp, report (Markdown), report-html, sarif\nOptions: --data-dir DIR, --port N, --read-root DIR, --agent NAME, --deep, --all-tools, --version, --help\nCommands: ai-model, api-discover, apk-perms, apple-entitlements, ar-list, arm64-pseudo-c, arm64-scan, asar, attack-surface, b64-harvest, batch-audit, behavior-observe, behavior-verify, bleed, bplist, build-blood, byte-search, carve, cbor-decode, certs, checksec, compare, config-audit, council, craft, demangle, design-tokens, dex, disasm, doctor, dotnet, dwarf-lines, elf-rwx, elf-sections, engines, export-skill, extract-taste, full-audit, game-archive, ghidra, git-forensics, graph, graph-svg, har-map, harness, hash-file, heatmap, hexdump, imphash, iocs, isa-audit, java-class, js-scan, jwt-inspect, macho, mcp, msgpack-decode, oracle, patch-diff, pcap, pdf-inspect, pe-imports, pe-sections, pipeline, poison-scan, port, port-ir, proto-decode, pseudo-c, pyc, reaproof, rebuild-check, regex-scan, report, report-html, rizin-funcs, runtime, sarif, sarif-audit, sbom, serve, sourcemap, sqlite, sqlite-pure, strings, strings-stats, swift-symbols, symbols, tar-cpio, tls-scan, triage, ui-audit, version, wasm, web-html, web-links, web-md, web-meta, web-shot, x86-scan, xor-scan, xrefs, yara, zip\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("BloodCraft Anything\nUsage: blood-craft-anything COMMAND [OPTIONS] [--] [ARGS]\nWorkspace: doctor (default), serve, mcp, report (Markdown), report-html, sarif, snapshot NEW_DIR\nMedia: video FILE.mp4, video-vtt FILE.mp4 NOTES.json\nOptions: --data-dir DIR, --port N, --read-root DIR, --agent NAME, --deep, --all-tools, --version, --help\nCommands: ai-model, api-discover, apk-perms, apple-entitlements, ar-list, arm64-pseudo-c, arm64-scan, asar, attack-surface, b64-harvest, batch-audit, behavior-observe, behavior-verify, bleed, bplist, build-blood, byte-search, carve, cbor-decode, certs, checksec, compare, config-audit, council, craft, demangle, design-tokens, dex, disasm, doctor, dotnet, dwarf-lines, elf-rwx, elf-sections, engines, export-skill, extract-taste, full-audit, game-archive, ghidra, git-forensics, graph, graph-svg, har-map, harness, hash-file, heatmap, hexdump, imphash, iocs, isa-audit, java-class, js-scan, jwt-inspect, macho, mcp, msgpack-decode, oracle, patch-diff, pcap, pdf-inspect, pe-imports, pe-sections, pipeline, poison-scan, port, port-ir, proto-decode, pseudo-c, pyc, reaproof, rebuild-check, regex-scan, report, report-html, rizin-funcs, runtime, sarif, sarif-audit, sbom, serve, sourcemap, sqlite, sqlite-pure, strings, strings-stats, swift-symbols, symbols, tar-cpio, tls-scan, triage, ui-audit, version, wasm, web-html, web-links, web-md, web-meta, web-shot, x86-scan, xor-scan, xrefs, yara, zip\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "elf-sections" => {
@@ -365,6 +371,31 @@ pub fn main() -> u8 {
                 let enc = std.json.encode(rep)
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 if rep.is_dotnet { 0u8 } else { 1u8 }
+            }
+            "snapshot" => {
+                let path = std.path.join_in(std.path.host_flavor(), cfg.data_dir, "investigation.json")
+                blood_craft_anything.evidence.snapshot(path, cfg.arg1) catch {
+                    std.sys.IoError { .. } => {
+                        std.sys.Stdio.eprintln("Snapshot not verified. Check the source and use a new directory in a writable parent.")
+                        return 1u8
+                    }
+                }
+                std.sys.Stdio.write_out("Verified investigation snapshot: ${cfg.arg1}\n") catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
+            }
+            "video" | "video-vtt" => {
+                let result = blood_craft_anything.video.review(cfg.arg1, cfg.arg2, cfg.command == "video-vtt") catch {
+                    std.sys.IoError { .. } => {
+                        std.sys.Stdio.eprintln("Cannot read MP4 (max 128 MiB) or notes (max 1 MiB).")
+                        return 1u8
+                    }
+                }
+                if result.is_empty() {
+                    std.sys.Stdio.eprintln("Expected a timed MP4 video and, for video-vtt, ordered notes within its duration. See README.")
+                    return 1u8
+                }
+                std.sys.Stdio.write_out(result) catch { std.sys.IoError { .. } => return 1u8 }
+                0u8
             }
             "report" | "report-html" | "sarif" => {
                 let path = std.path.join_in(std.path.host_flavor(), cfg.data_dir, "investigation.json")

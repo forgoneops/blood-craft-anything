@@ -141,6 +141,21 @@ blood-craft-anything design-tokens editorial-obsidian            # generate WCAG
 blood-craft-anything full-audit ./target                         # single-pass executive security & supply-chain audit
 ```
 
+## Investigation snapshots
+
+Run `blood-craft-anything snapshot NEW_DIR --data-dir WORKSPACE` with an existing writable parent and a fresh destination. This copies only the saved `investigation.json`, preserves its bytes and checks the decoded state after writing. It does not include media, open in-memory edits or other project files. A failed operation may leave an incomplete destination. Do not use it unless verification succeeded. Use `report --data-dir NEW_DIR` to inspect the copy, or `serve --data-dir NEW_DIR` to continue separately.
+
+## Local video review
+
+```sh
+./blood-craft-anything video assets/demo-dogfood.mp4
+./blood-craft-anything video-vtt assets/demo-dogfood.mp4 assets/demo-notes.json > review.vtt
+```
+
+The first command reports the MP4 movie header duration in milliseconds and the first usable video track's declared dimensions. This is a metadata reader, not a decoder or a playback integrity check. Container duration can differ from the final frame timestamp. Use a timed, local MP4 up to 128 MiB.
+
+The second command exports plain text WebVTT for a compatible player. Supply a JSON array (up to 1 MiB) of single-line notes with `start_ms`, `end_ms` and `text`, in chronological order. Each interval must be nonempty, non-overlapping and within the movie. See `assets/demo-notes.json`. Use a new output path: shell redirection truncates an existing file before validation.
+
 ## Read-only investigation
 
 Open `/ledger` on the local workbench server or choose **Read-only view** in Investigation. Follow **Sources** to an evidence record and **Cited by** back to any finding that cites it. The page uses no JavaScript. Refresh to see changes. Links refer to positions in the current snapshot, not permanent record IDs. This view does not change server permissions.
