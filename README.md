@@ -226,6 +226,12 @@ A single **4.5 MB native binary** (Linux x86_64, macOS ARM64/Intel, Windows x86_
 
 **Clean-room task-list demo:** [Observe, build and replay a real workflow](docs/behavior-first.md). This opt-in recipe supports one task-list flow. A successful build alone does not prove behavioral parity.
 
+## Native desktop
+
+Build with `blood build -o ./blood-craft-anything` and launch `./blood-craft-anything` or `./blood-craft-anything desktop --data-dir DIR`. The desktop uses Blood UI directly without a browser or local HTTP server. `doctor` remains an explicit command. Use `serve` for the optional web workbench, including the citation map and shot editor.
+
+Open reads a saved investigation. For a new project enter a new directory inside an existing folder, add the first note and choose Create project. Existing directories are never replaced. Snapshot copies the active saved investigation into the new path in the directory field. Use Open to reload changes from another session. The desktop currently supports browsing, search, history and report previews, not full editing of existing projects.
+
 ## Quick Install
 
 **Do I need Ghidra or REA?** No. BloodCraft includes its own pseudo-C lifters for x86_64 (`pseudo-c`) and arm64 (`arm64-pseudo-c`). Both commands work without external reverse-engineering tools. They translate supported instructions into C-like pseudocode, not the original source code.

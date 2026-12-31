@@ -58,7 +58,7 @@ priv fn missing_value(args: [str], i: u64) -> bool {
 }
 
 priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliError } {
-    let command = "doctor"
+    let command = "desktop"
     let port: u16 = DEFAULT_PORT
     let data_dir = default_data_dir()
     let deep_mode = false
@@ -125,7 +125,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
     if operands > 0 && command == "version" {
         fail CliError { message: "version takes no positional arguments" }
     }
-    if operands > 0 && (command == "report" || command == "report-summary" || command == "report-html" || command == "sarif" || command == "doctor" || command == "serve" || command == "mcp") {
+    if operands > 0 && (command == "report" || command == "report-summary" || command == "report-html" || command == "sarif" || command == "desktop" || command == "doctor" || command == "serve" || command == "mcp") {
         fail CliError { message: "${command} takes no positional arguments; use --data-dir DIR for a workspace" }
     }
     CliConfig { command, port, data_dir, deep_mode, all_tools, read_root, agent_cli, arg1, arg2 }
@@ -162,7 +162,7 @@ pub fn main() -> u8 {
                 0u8
             }
             "--help" | "-h" => {
-                std.sys.Stdio.write_out("BloodCraft Anything\nUsage: blood-craft-anything COMMAND [OPTIONS] [--] [ARGS]\nWorkspace: doctor (default), serve, mcp, report (Markdown), report-summary (counts only), report-html, sarif, snapshot NEW_DIR, snapshot-diff SNAPSHOT_DIR\nMedia: video FILE.mp4, video-vtt FILE.mp4 NOTES.json\nOptions: --data-dir DIR, --port N, --read-root DIR, --agent NAME, --deep, --all-tools, --version, --help\nCommands: ai-model, api-discover, apk-perms, apple-entitlements, ar-list, arm64-pseudo-c, arm64-scan, asar, attack-surface, b64-harvest, batch-audit, behavior-observe, behavior-verify, bleed, bplist, build-blood, byte-search, carve, cbor-decode, certs, checksec, compare, config-audit, council, craft, demangle, design-tokens, dex, disasm, doctor, dotnet, dwarf-lines, elf-rwx, elf-sections, engines, export-skill, extract-taste, full-audit, game-archive, ghidra, git-forensics, graph, graph-svg, har-map, harness, hash-file, heatmap, hexdump, imphash, iocs, isa-audit, java-class, js-scan, jwt-inspect, macho, mcp, msgpack-decode, oracle, patch-diff, pcap, pdf-inspect, pe-imports, pe-sections, pipeline, poison-scan, port, port-ir, proto-decode, pseudo-c, pyc, reaproof, rebuild-check, regex-scan, report, report-html, rizin-funcs, runtime, sarif, sarif-audit, sbom, serve, sourcemap, sqlite, sqlite-pure, strings, strings-stats, swift-symbols, symbols, tar-cpio, tls-scan, triage, ui-audit, version, wasm, web-html, web-links, web-md, web-meta, web-shot, x86-scan, xor-scan, xrefs, yara, zip\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("BloodCraft Anything\nUsage: blood-craft-anything COMMAND [OPTIONS] [--] [ARGS]\nWorkspace: desktop (default), doctor, serve, mcp, report (Markdown), report-summary (counts only), report-html, sarif, snapshot NEW_DIR, snapshot-diff SNAPSHOT_DIR\nMedia: video FILE.mp4, video-vtt FILE.mp4 NOTES.json\nOptions: --data-dir DIR, --port N, --read-root DIR, --agent NAME, --deep, --all-tools, --version, --help\nCommands: ai-model, api-discover, apk-perms, apple-entitlements, ar-list, arm64-pseudo-c, arm64-scan, asar, attack-surface, b64-harvest, batch-audit, behavior-observe, behavior-verify, bleed, bplist, build-blood, byte-search, carve, cbor-decode, certs, checksec, compare, config-audit, council, craft, demangle, design-tokens, dex, disasm, doctor, dotnet, dwarf-lines, elf-rwx, elf-sections, engines, export-skill, extract-taste, full-audit, game-archive, ghidra, git-forensics, graph, graph-svg, har-map, harness, hash-file, heatmap, hexdump, imphash, iocs, isa-audit, java-class, js-scan, jwt-inspect, macho, mcp, msgpack-decode, oracle, patch-diff, pcap, pdf-inspect, pe-imports, pe-sections, pipeline, poison-scan, port, port-ir, proto-decode, pseudo-c, pyc, reaproof, rebuild-check, regex-scan, report, report-html, rizin-funcs, runtime, sarif, sarif-audit, sbom, serve, sourcemap, sqlite, sqlite-pure, strings, strings-stats, swift-symbols, symbols, tar-cpio, tls-scan, triage, ui-audit, version, wasm, web-html, web-links, web-md, web-meta, web-shot, x86-scan, xor-scan, xrefs, yara, zip\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "elf-sections" => {
@@ -298,6 +298,7 @@ pub fn main() -> u8 {
                 std.sys.Stdio.write_out("${enc}\n") catch { std.sys.IoError { .. } => return 1u8 }
                 if res.ok { 0u8 } else { 1u8 }
             }
+            "desktop" => { provide { ui.WindowHost } { blood_craft_anything.desktop.open(cfg.data_dir) } }
             "doctor" => {
                 let tools = blood_craft_anything.engine.all_tool_specs()
                 let engs = blood_craft_anything.ioc_bridges.probe_re_engines()
