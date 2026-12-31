@@ -22,17 +22,58 @@ pub fn workspace_html(st: blood_craft_anything.evidence.InvestigationState, deep
         }
     }
     let ev = std.bytes.Bytes.new()
-    for i in 0..st.evidence.len() {
-        let e = st.evidence[st.evidence.len() - 1 - i]
-        ev.push_str(item("${e.id} [${e.kind}]", e.source_tool, "${e.summary} (coverage: ${e.coverage})"))
+    if st.evidence.is_empty() {
+        ev.push_str(item("No evidence yet", "", "Records will appear here after your first study."))
     }
+    let choices = std.bytes.Bytes.new()
+    for i in 0..st.evidence.len() {
+        let pos = st.evidence.len() - 1 - i
+        let e = st.evidence[pos]
+        let kind = std.text.show(e.kind).replace("ClaimKind.", "")
+        let unique = !selected.ambiguous.contains(e.id) && !e.id.trim().is_empty()
+        let label = if unique { kind.clone() } else { "${kind} · Check ID" }
+        if unique && e.id == e.id.trim() {
+            let id = blood_craft_anything.report_html.esc_html(e.id)
+            let source = blood_craft_anything.report_html.esc_html(e.source_tool)
+            choices.push_str("<option value=\"$id\">$source</option>")
+        }
+        ev.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"record-$pos\">")
+        ev.push_str(item("${e.id} · $label", e.source_tool, "${e.summary} (coverage: ${e.coverage})"))
+        ev.push_str("</article>")
+    }
+    ev.push_str("<datalist id=\"evidence-options\">")
+    ev.push_str(choices.to_str() ?? "")
+    ev.push_str("</datalist>")
     let rows = std.bytes.Bytes.new()
+    if st.findings.is_empty() {
+        rows.push_str(item("No findings yet", "", "Choose an evidence ID and enter a statement to record a finding."))
+    }
     if selected.omitted > 0 {
-        rows.push_str(item("Omitted: ${selected.omitted}", "Citation check", "Missing or ambiguous evidence. Saved findings are unchanged."))
+        rows.push_str("<details class=\"citation-review\"><summary>Excluded from reports: ${selected.omitted}</summary>")
+        for row in st.findings {
+            let issues: Vec<str> = []
+            if row.evidence_ids.is_empty() { issues.push("No citations") }
+            for id in row.evidence_ids {
+                if id.trim().is_empty() { issues.push("Blank ID") }
+                else if selected.ambiguous.contains(id) { issues.push("Duplicate ID: $id") }
+                else if !selected.positions.contains(id) { issues.push("Missing ID: $id") }
+            }
+            if !issues.is_empty() { rows.push_str(item(row.id, "Needs review", std.text.join(issues, "; "))) }
+        }
+        rows.push_str("</details>")
     }
     for i in 0..selected.rows.len() {
         let row = st.findings[selected.rows[selected.rows.len() - 1 - i]]
-        rows.push_str(item("${row.id} [${row.kind}]", std.text.join(row.evidence_ids, ", "), row.statement))
+        let kind = std.text.show(row.kind).replace("ClaimKind.", "")
+        rows.push_str(item(row.id, kind, row.statement))
+        rows.push_str("<div class=\"citations\">Sources:")
+        for id in row.evidence_ids {
+            if selected.positions.lookup(id) is .Some(pos) {
+                let label = blood_craft_anything.report_html.esc_html(id)
+                rows.push_str("<a href=\"#record-$pos\">$label</a>")
+            }
+        }
+        rows.push_str("</div>")
     }
     let page = index_html().replace("id=\"statTargets\">0", "id=\"statTargets\">${st.targets.len()}").replace("id=\"statEvidence\">0", "id=\"statEvidence\">${st.evidence.len()}").replace("id=\"statFindings\">0", "id=\"statFindings\">${selected.rows.len()}").replace("id=\"statTools\">…", "id=\"statTools\">$total")
     // Split the trusted template before inserting any user text.
@@ -44,6 +85,19 @@ pub fn workspace_html(st: blood_craft_anything.evidence.InvestigationState, deep
     let evidence = ev.to_str() ?? ""
     let findings = rows.to_str() ?? ""
     "${parts[0]}$evidence${parts[1]}$findings${parts[2]}$catalog${parts[3]}"
+}
+
+test "ledger links only unique sources and identifies excluded references" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    for id in ["a&b", "dup", "dup"] {
+        st.evidence.push(blood_craft_anything.evidence.EvidenceRecord { id: id.clone(), source_tool: "note", summary: "example" })
+    }
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "first", statement: "Visible", evidence_ids: ["a&b"] })
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "second", statement: "Excluded draft", evidence_ids: ["dup", "gone"] })
+    let html = workspace_html(st, false, [])
+    assert html.contains("href=\"#record-0\">a&amp;b</a>")
+    assert html.contains("Duplicate ID: dup; Missing ID: gone") && !html.contains("Excluded draft")
+    assert !html.contains("<option value=\"dup\">")
 }
 
 /// Embedded BloodCraft Anything Workbench UI (Scythed UI).
@@ -211,14 +265,14 @@ button.primary {
 button.primary:hover { filter: brightness(1.04); }
 button.primary:focus-visible { outline-color: white; }
 button.primary:active { transform: translateY(1px); }
-button.ghost {
+button.ghost, a.ghost {
   background: var(--recessed); color: var(--mut); border: 1px solid var(--rim);
   padding: 7px 12px; min-height: 36px;
   font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
   cursor: pointer; clip-path: var(--cut-sm);
   transition: border-color 140ms var(--ease), color 140ms var(--ease), background 140ms var(--ease);
 }
-button.ghost:hover { border-color: var(--rim-red); color: var(--blush); background: rgba(220, 31, 58, 0.08); }
+button.ghost:hover, a.ghost:hover { border-color: var(--rim-red); color: var(--blush); background: rgba(220, 31, 58, 0.08); }
 
 .output-shell {
   margin-top: 14px; background: var(--recessed); border: 1px solid var(--rim);
@@ -229,6 +283,13 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
   padding: 7px 12px; border-bottom: 1px solid var(--rim); font-family: var(--mono); font-size: 11px; color: var(--mut);
 }
 .output-body { padding: 12px 14px; max-height: 360px; overflow: auto; margin: 0; color: var(--ink); }
+a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
+.item, .citations { overflow-wrap:anywhere; min-width:0; }
+.evidence-row { scroll-margin-block:5rem; }
+.evidence-row:target, .evidence-row:focus-visible { outline:2px solid var(--blush); outline-offset:3px; }
+.citations { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; color:var(--mut); font:12px var(--mono); }
+.citations a, .citation-review summary { color:var(--blush); cursor:pointer; padding:6px; }
+.citation-review { border-left:3px solid var(--rim-red); padding:6px; background:var(--recessed); }
 .item { background: var(--recessed); border: 1px solid var(--rim); padding: 12px 14px; margin-top: 8px; clip-path: var(--cut-sm); }
 .mono { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
 .muted { color: var(--mut); font-size: 12px; }
@@ -291,7 +352,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
 </style>
 </head>
 <body>
-<noscript><style>.pane{display:none!important}#pane-inv{display:block!important}nav,button,input,textarea,.nav,.mode-pill{display:none!important}</style><p>Read-only investigation. Reload for updates. <a href="/api/report.html">Open report</a></p></noscript>
+<noscript><style>.shell{display:block!important}.pane{display:none!important}#pane-inv{display:block!important}.sidebar,button,input,textarea,.nav,.mode-pill{display:none!important}</style><p>Read-only investigation. Reload for updates. <a href="/api/report.html">Open report</a></p></noscript>
 <canvas id="neo-bg" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bs-ink" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 
@@ -322,9 +383,9 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
         <h1 id="viewTitle">Study &amp; Triage</h1>
       </div>
       <div class="row">
-        <button class="ghost" id="btnExportReport" type="button">EXPORT MD</button>
-        <button class="ghost" id="btnExportHtml" type="button">EXPORT HTML</button>
-        <button class="ghost" id="btnExportSarif" type="button">EXPORT SARIF</button>
+        <a class="ghost" target="_blank" rel="noopener" href="/api/report">EXPORT MD</a>
+        <a class="ghost" target="_blank" rel="noopener" href="/api/report.html">EXPORT HTML</a>
+        <a class="ghost" target="_blank" rel="noopener" href="/api/report.sarif">EXPORT SARIF</a>
       </div>
     </div>
 
@@ -381,10 +442,10 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
           <div id="evList"><!--ledger--></div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Cited Findings</h2><span class="muted mono">Requires valid ev-* id</span></div>
+          <div class="card-head"><h2>Cited Findings</h2><span class="muted mono">Select a source to inspect it</span></div>
           <div class="row" style="margin-bottom:10px">
             <input id="findStmt" placeholder="finding statement" style="flex:1 1 12rem" aria-label="Finding statement">
-            <input id="findEv" placeholder="ev-2" style="width:92px" aria-label="Evidence ID">
+            <input id="findEv" list="evidence-options" placeholder="Evidence ID" style="width:140px" aria-label="Evidence ID">
             <button class="primary" id="btnAddFind" type="button">RECORD</button>
           </div>
           <div id="findList"><!--ledger--></div>
@@ -686,9 +747,6 @@ document.addEventListener('click', async event => {
   if (button) { await callTool('enable_toolset', {name:button.dataset.enable}); refresh(); }
 });
 document.getElementById('btnToggleDeep').onclick = async () => { await api('/api/settings/deep', { deep_mode: !deepMode }); notify(!deepMode ? 'Deep mode enabled' : 'Clean Room active'); refresh(); };
-document.getElementById('btnExportReport').onclick = () => window.open('/api/report', '_blank');
-document.getElementById('btnExportHtml').onclick = () => window.open('/api/report.html', '_blank');
-document.getElementById('btnExportSarif').onclick = () => window.open('/api/report.sarif', '_blank');
 document.getElementById('btnTriage').onclick = () => runStudyTool('core_target_open', 'Triage');
 document.getElementById('btnCopyOut').onclick = async () => {
   try { await navigator.clipboard.writeText(document.getElementById('triageOut').textContent); notify('Copied JSON to clipboard'); } catch { notify('Clipboard unavailable'); }
