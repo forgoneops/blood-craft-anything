@@ -422,6 +422,8 @@ pub fn index_html() -> str {
         <h1 id="viewTitle">Study &amp; Triage</h1>
       </div>
       <div class="row">
+        <a class="ghost" href="/api/report-summary" target="_blank" rel="noopener" title="Preview aggregate counts without project text or IDs">PREVIEW COUNTS</a>
+        <a class="ghost" href="/api/report-summary" download="summary.md" title="Download current counts only. Review before sharing.">SAVE COUNTS</a>
         <a class="ghost" target="_blank" rel="noopener" href="/api/report">EXPORT MD</a>
         <a class="ghost" target="_blank" rel="noopener" href="/api/report.html">EXPORT HTML</a>
         <a class="ghost" target="_blank" rel="noopener" href="/api/report.sarif">EXPORT SARIF</a>

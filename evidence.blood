@@ -379,6 +379,47 @@ pub fn select_findings(state: InvestigationState) -> ReportSelection {
     selected
 }
 
+/// Allow only numeric aggregates into this export. Never interpolate workspace strings.
+pub fn render_summary(state: InvestigationState) -> str {
+    let selected = select_findings(state)
+    let sources = Set.new<u64>()
+    let limited: u64 = 0
+    for idx in selected.rows {
+        let partial = false
+        for id in state.findings[idx].evidence_ids {
+            if selected.positions.lookup(id) is .Some(pos) {
+                let _ = sources.insert(pos)
+                if state.evidence[pos].coverage != "complete" { partial = true }
+            }
+        }
+        if partial { limited += 1 }
+    }
+    let out = "# Investigation summary\n\nCounts only. Review these totals before sharing.\n\n"
+    out.push("- Evidence records: ${state.evidence.len()}\n")
+    out.push("- Findings: ${state.findings.len()}\n")
+    out.push("- Findings with valid citations: ${selected.rows.len()}\n")
+    out.push("- Findings excluded from full reports: ${selected.omitted}\n")
+    out.push("- Distinct records cited by eligible findings: ${sources.len()}\n")
+    out.push("- Eligible findings with coverage not marked complete: $limited\n")
+    out.push("\nCitation checks verify references, not the accuracy of claims.\n")
+    out
+}
+
+test "summary uses only counts, deduplicates citations and excludes ambiguous findings" {
+    let st = default_state()
+    st.handoff = "PRIVATE handoff"
+    st.brief.question = "PRIVATE question"
+    for id in ["PRIVATE source", "PRIVATE dup", "PRIVATE dup"] {
+        st.evidence.push(EvidenceRecord { id: id.clone(), source_tool: "PRIVATE tool", summary: "PRIVATE note", detail: "PRIVATE detail", coverage: "PRIVATE limit" })
+    }
+    st.findings.push(Finding { id: "PRIVATE finding", statement: "PRIVATE claim", evidence_ids: ["PRIVATE source", "PRIVATE source"] })
+    st.findings.push(Finding { id: "PRIVATE draft", statement: "PRIVATE draft", evidence_ids: ["PRIVATE dup"] })
+    let report = render_summary(st)
+    assert !report.contains("PRIVATE")
+    assert report.contains("Findings with valid citations: 1\n") && report.contains("excluded from full reports: 1\n")
+    assert report.contains("Distinct records cited by eligible findings: 1\n") && report.contains("coverage not marked complete: 1\n")
+}
+
 /// Renders an evidence-grounded Markdown investigation report built strictly from recorded findings.
 pub fn render_report_markdown(state: InvestigationState) -> str {
     let out = std.bytes.Bytes.new()

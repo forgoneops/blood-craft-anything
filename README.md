@@ -177,6 +177,10 @@ Open `/ledger` on the local workbench server or choose **Read-only view** in Inv
 
 ## Workspace reports
 
+For a counts-only Markdown file, run `blood-craft-anything report-summary --data-dir DIR > summary.md`. In the workbench, **Preview counts** opens the live summary as plain text and **Save counts** requests a fresh copy from `/api/report-summary`. The CLI reads saved state. Review the actual file before sharing: totals can be sensitive and the project may change between preview and download.
+
+This separate export includes only fixed labels and aggregate counts. It omits record text, paths, IDs, dates and project names. Repeated citations count once per source across eligible findings. The coverage count is per eligible finding, not per citation. Full Markdown, HTML and SARIF exports still contain project data.
+
 Use `blood-craft-anything report --data-dir DIR > report.md` to render saved findings and citations without starting a server. Substitute `report-html` for standalone HTML or `sarif` for CI. If `investigation.json` is missing, unreadable or malformed, export fails rather than presenting a blank report. Preserve the file and restore a valid backup before continuing.
 
 Exports include only findings whose citations resolve to unique evidence records. Markdown and HTML show coverage and explain omissions. SARIF records `totalFindings` and `omittedMissingOrAmbiguousEvidence` in the run properties. These checks verify references, not the truth of a claim.
