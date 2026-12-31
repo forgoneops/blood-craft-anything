@@ -154,10 +154,15 @@ pub fn default_state() -> InvestigationState {
 }
 
 pub fn has_evidence(state: InvestigationState, id: str) -> bool {
+    if id.trim().is_empty() { return false }
+    let found = false
     for ev in state.evidence {
-        if ev.id == id { return true }
+        if ev.id == id {
+            if found { return false }
+            found = true
+        }
     }
-    false
+    found
 }
 
 pub fn record_evidence(mut state: InvestigationState, draft: EvidenceDraft, now_ms: u64) -> Option<EvidenceRecord> {
@@ -195,9 +200,16 @@ pub fn upsert_plan_step(mut state: InvestigationState, step: PlanStep) -> Option
     let title = step.title.trim()
     if title.is_empty() { return .None }
     let id = if step.id.trim().is_empty() {
-        let nid = "step-${state.next_id}"
-        state.next_id += 1
-        nid
+        let used = Set.new<str>()
+        for p in state.plan { let _ = used.insert(p.id.clone()) }
+        let next = state.next_id
+        while used.contains("step-${next}") {
+            if next == std.u64.MAX { return .None }
+            next += 1
+        }
+        if next == std.u64.MAX { return .None }
+        state.next_id = next + 1
+        "step-${next}"
     } else {
         step.id.trim()
     }
@@ -242,9 +254,8 @@ pub fn update_hypothesis(
 ) -> bool {
     let valid_ids: Vec<str> = []
     for eid in evidence_ids {
-        if has_evidence(state, eid) && !valid_ids.contains(eid) {
-            valid_ids.push(eid.clone())
-        }
+        if !has_evidence(state, eid) { return false }
+        if !valid_ids.contains(eid) { valid_ids.push(eid.clone()) }
     }
     for h in mut state.hypotheses {
         if h.id == id {
@@ -268,9 +279,8 @@ pub fn record_finding(mut state: InvestigationState, draft: FindingDraft, now_ms
     if stmt.is_empty() { return .None }
     let valid_ids: Vec<str> = []
     for eid in draft.evidence_ids {
-        if has_evidence(state, eid) && !valid_ids.contains(eid) {
-            valid_ids.push(eid.clone())
-        }
+        if !has_evidence(state, eid) { return .None }
+        if !valid_ids.contains(eid) { valid_ids.push(eid.clone()) }
     }
     if valid_ids.is_empty() { return .None }
     let id = "find-${state.next_id}"
@@ -325,6 +335,10 @@ pub fn append_journal(mut state: InvestigationState, tool: str, summary: str, ok
         ok,
         timestamp_ms: now_ms,
     })
+    retain_journal(mut state)
+}
+
+priv fn retain_journal(mut state: InvestigationState) {
     if state.journal.len() > 250 {
         let kept: Vec<JournalEntry> = []
         let start = state.journal.len() - 250
@@ -367,8 +381,10 @@ pub fn select_findings(state: InvestigationState) -> ReportSelection {
 pub fn render_report_markdown(state: InvestigationState) -> str {
     let out = std.bytes.Bytes.new()
     out.push_str("# BloodCraft Anything — Investigation Report\n\n")
-    if !state.brief.question.is_empty() {
-        out.push_str("## Brief\n- **Question:** ${state.brief.question}\n")
+    if !state.brief.question.is_empty() || !state.brief.purpose.is_empty() || !state.brief.constraints.is_empty() || !state.brief.done_criteria.is_empty() {
+        out.push_str("## Brief\n")
+        if !state.brief.question.is_empty() { out.push_str("- **Question:** ${state.brief.question}\n") }
+        if !state.brief.done_criteria.is_empty() { out.push_str("- **Done criteria:** ${state.brief.done_criteria}\n") }
         if !state.brief.purpose.is_empty() { out.push_str("- **Purpose:** ${state.brief.purpose}\n") }
         if !state.brief.constraints.is_empty() { out.push_str("- **Constraints:** ${state.brief.constraints}\n") }
         out.push_str("\n")
@@ -472,7 +488,38 @@ priv const MAX_STATE_BYTES: u64 = 8_388_608
 
 pub fn load_or_init(path: str) -> InvestigationState needs { std.sys.Fs } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { return default_state() }
-    load_saved(path)?
+    let st = load_saved(path)?
+    // Reserve dangling references too: a new record must not substantiate an old claim.
+    let next = std.num.max(st.next_id, 1)
+    for t in st.targets { next = reserve_id(next, t.id, "tgt-") }
+    next = reserve_id(next, st.active_target_id, "tgt-")
+    for ev in st.evidence {
+        next = reserve_id(next, ev.id, "ev-")
+        next = reserve_id(next, ev.target_id, "tgt-")
+    }
+    for f in st.findings {
+        next = reserve_id(next, f.id, "find-")
+        for id in f.evidence_ids { next = reserve_id(next, id, "ev-") }
+    }
+    for h in st.hypotheses {
+        next = reserve_id(next, h.id, "hyp-")
+        for id in h.evidence_ids { next = reserve_id(next, id, "ev-") }
+    }
+    for u in st.unknowns { next = reserve_id(next, u.id, "unk-") }
+    // Opening a target consumes both a target id and an evidence id.
+    if next >= std.u64.MAX - 1 || st.revision == std.u64.MAX {
+        fail std.sys.IoError { kind: .Invalid, path: path.clone() }
+    }
+    st.next_id = next
+    retain_journal(mut st)
+    st
+}
+
+priv fn reserve_id(next: u64, id: str, prefix: str) -> u64 {
+    if !id.starts_with(prefix) { return next }
+    let n = std.num.parse_u64(id[prefix.len()..id.len()]) ?? 0
+    if n == std.u64.MAX { return n }
+    std.num.max(next, n + 1)
 }
 
 pub fn load_saved(path: str) -> InvestigationState needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -495,6 +542,22 @@ pub fn save_atomic(path: str, state: InvestigationState) needs { std.sys.Fs } fa
     if encoded.len() > MAX_STATE_BYTES { fail std.sys.IoError { kind: .Invalid, path: path.clone() } }
     let bytes = std.bytes.of_str(encoded)
     std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+test "recovery reserves missing citations and explicit plan ids" {
+    provide { std.sys.MemFs } {
+        let st = default_state()
+        st.findings.push(Finding { id: "find-2", statement: "Missing", evidence_ids: ["ev-3"] })
+        for i in 0..251 { st.journal.push(JournalEntry { seq: i + 1, tool: "note", summary: "ok", ok: true }) }
+        save_atomic("/case.json", st)?
+        let recovered = load_or_init("/case.json")?
+        assert recovered.next_id == 4
+        assert recovered.journal.len() == 250 && recovered.journal[0].seq == 2
+        assert upsert_plan_step(mut recovered, PlanStep { id: "step-4", title: "First" }) is .Some(_)
+        assert upsert_plan_step(mut recovered, PlanStep { id: "", title: "Second" }) is .Some(_)
+        assert recovered.plan.len() == 2 && recovered.plan[0].title == "First"
+        assert select_findings(recovered).omitted == 1
+    }
 }
 
 test "journal sequence survives retention and invalid files never become empty investigations" {
@@ -543,10 +606,18 @@ test "evidence store enforces evidence-backed findings and renders report" {
     assert sarif.contains("x86_64 Linux ELF binary")
 
     st.findings.push(Finding { id: "broken", statement: "Unsupported middle row", evidence_ids: [ev.id.clone(), "missing"] })
-    st.findings.push(Finding { id: "last", statement: "Last valid row", evidence_ids: [ev.id] })
+    st.findings.push(Finding { id: "last", statement: "Last valid row", evidence_ids: [ev.id.clone()] })
     let partial = render_report_markdown(st)
     assert partial.contains("2/3") && partial.contains("Last valid row") && !partial.contains("Unsupported middle row")
     let log = render_report_sarif(st)
     assert log.contains("Last valid row") && !log.contains("Unsupported middle row")
     assert log.contains("\"omittedMissingOrAmbiguousEvidence\":1")
+    let rev = st.revision
+    assert record_finding(mut st, FindingDraft { statement: "Mixed", evidence_ids: ["ev-1", "missing"] }, 40) is .None
+    st.evidence.push(ev.clone())
+    assert record_finding(mut st, FindingDraft { statement: "Ambiguous", evidence_ids: ["ev-1"] }, 41) is .None
+    assert !update_hypothesis(mut st, h.id, .Supported, ["ev-1"])
+    assert st.revision == rev && select_findings(st).rows.is_empty()
+    write_brief(mut st, Brief { done_criteria: "Check results" }, 42)
+    assert render_report_markdown(st).contains("Check results")
 }

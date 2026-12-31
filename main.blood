@@ -53,6 +53,10 @@ priv struct CliError {
     message: str
 }
 
+priv fn missing_value(args: [str], i: u64) -> bool {
+    i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1] == "-h" || args[i + 1].starts_with("--")
+}
+
 priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliError } {
     let command = "doctor"
     let port: u16 = DEFAULT_PORT
@@ -76,7 +80,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
             command = if a == "--version" { "version" } else { "--help" }
             has_command = true
         } else if !literal && a == "--agent" {
-            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --agent" } }
+            if missing_value(args, i) { fail CliError { message: "missing value for --agent" } }
             i += 1
             agent_cli = args[i].clone()
         } else if !literal && a == "--deep" {
@@ -84,7 +88,7 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
         } else if !literal && a == "--all-tools" {
             all_tools = true
         } else if !literal && a == "--port" {
-            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --port" } }
+            if missing_value(args, i) { fail CliError { message: "missing value for --port" } }
             i += 1
             let p = std.num.parse_u64(args[i]) catch {
                 std.Malformed { .. } | std.Overflow { .. } => fail CliError { message: "invalid --port" }
@@ -92,11 +96,11 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
             if p < 1 || p > 65535 { fail CliError { message: "--port out of range" } }
             port = p.to_u16()
         } else if !literal && a == "--data-dir" {
-            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --data-dir" } }
+            if missing_value(args, i) { fail CliError { message: "missing value for --data-dir" } }
             i += 1
             data_dir = args[i].clone()
         } else if !literal && (a == "--read-root" || a == "--automation-read-root") {
-            if i + 1 >= args.len() || args[i + 1].is_empty() || args[i + 1].starts_with("--") { fail CliError { message: "missing value for --read-root" } }
+            if missing_value(args, i) { fail CliError { message: "missing value for --read-root" } }
             i += 1
             read_root = args[i].clone()
         } else if !literal && a.starts_with("--") {
@@ -112,6 +116,9 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
         }
         i += 1
     }
+    if operands > 0 && command == "version" {
+        fail CliError { message: "version takes no positional arguments" }
+    }
     if operands > 0 && (command == "report" || command == "report-html" || command == "sarif" || command == "doctor" || command == "serve" || command == "mcp") {
         fail CliError { message: "${command} takes no positional arguments; use --data-dir DIR for a workspace" }
     }
@@ -120,6 +127,10 @@ priv fn parse_cli(args: [str]) -> CliConfig needs { std.sys.Env } fails { CliErr
 
 test "command names and literal options remain operands" {
     provide { std.sys.Env.Empty } {
+        let missing: Vec<str> = ["report", "--data-dir", "-h"]
+        let extra: Vec<str> = ["version", "garbage"]
+        assert (try parse_cli(missing.view_of())).is_err()
+        assert (try parse_cli(extra.view_of())).is_err()
         let args: Vec<str> = ["compare", "doctor", "--", "--version"]
         let cfg = parse_cli(args.view_of())?
         assert cfg.command == "compare" && cfg.arg1 == "doctor" && cfg.arg2 == "--version"
@@ -815,7 +826,10 @@ pub fn main() -> u8 {
             }
             "mcp" => {
                 let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, cfg.all_tools) catch {
-                    std.sys.IoError { .. } => return 1u8
+                    std.sys.IoError { .. } => {
+                        std.sys.Stdio.eprintln("Cannot open workspace at ${cfg.data_dir}. Check access, size and JSON format. The file was not changed.")
+                        return 1u8
+                    }
                 }
                 blood_craft_anything.mcp.serve_stdio(mut eng) catch {
                     std.sys.IoError { .. } => return 1u8
@@ -824,7 +838,10 @@ pub fn main() -> u8 {
             }
             "serve" => {
                 let eng = blood_craft_anything.engine.init_engine(cfg.data_dir, pol, true) catch {
-                    std.sys.IoError { .. } => return 1u8
+                    std.sys.IoError { .. } => {
+                        std.sys.Stdio.eprintln("Cannot open workspace at ${cfg.data_dir}. Check access, size and JSON format. The file was not changed.")
+                        return 1u8
+                    }
                 }
                 let shared = std.sync.Shared.new_mutex(move eng)
                 defer std.sync.Shared.release_mutex(move shared)

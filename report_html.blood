@@ -24,12 +24,12 @@ pub fn render_report_html(state: blood_craft_anything.evidence.InvestigationStat
     for i in selected.rows {
         let f = state.findings[i]
         let cites = std.text.join(f.evidence_ids, ", ")
-        out.push_str("<div class=\"card\"><span class=\"badge\">${esc_html(f.id)}</span><strong>${esc_html(f.statement)}</strong><div class=\"mono\">Evidence: ${esc_html(cites)}</div></div>")
+        out.push_str("<div class=\"card\"><span class=\"badge\">${esc_html(f.id)}</span>(${f.kind}) <strong>${esc_html(f.statement)}</strong><div class=\"mono\">Evidence: ${esc_html(cites)}</div></div>")
     }
 
     out.push_str("<h2>Evidence Ledger (${state.evidence.len()})</h2>")
     for e in state.evidence {
-        out.push_str("<div class=\"card\"><span class=\"badge\">${esc_html(e.id)}</span><strong>${esc_html(e.source_tool)}</strong> — ${esc_html(e.summary)}<div class=\"mono\">Coverage: ${esc_html(e.coverage)}</div></div>")
+        out.push_str("<div class=\"card\"><span class=\"badge\">${esc_html(e.id)}</span>(${e.kind}) <strong>${esc_html(e.source_tool)}</strong> — ${esc_html(e.summary)}<div class=\"mono\">Coverage: ${esc_html(e.coverage)}</div></div>")
     }
 
     out.push_str("</body></html>")
@@ -43,7 +43,11 @@ test "report_html renders standalone XSS-escaped HTML investigation report" {
         source_tool: "core_target_open",
         summary: "ELF64 <script>alert(1)</script>",
     }, 1)
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "find-2", kind: .Inferred, statement: "Estimate", evidence_ids: ["ev-1"] })
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "find-3", statement: "Missing", evidence_ids: ["ev-9"] })
     let html = render_report_html(st)
+    assert html.contains("Inferred") && html.contains("Estimate")
+    assert html.contains("Cited Findings: 1/2") && !html.contains("Missing")
     assert html.contains("<!DOCTYPE html>")
     assert html.contains("&lt;script&gt;")
     assert !html.contains("<script>")
