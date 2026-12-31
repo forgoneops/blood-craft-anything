@@ -177,6 +177,8 @@ The second command exports plain text WebVTT for a compatible player. Supply a J
 
 Open `/ledger` on the local workbench server or choose **Read-only view** in Investigation. Follow **Sources** to an evidence record and **Cited by** back to any finding that cites it. The page uses no JavaScript. Refresh to see changes. Links refer to positions in the current snapshot, not permanent record IDs. This view does not change server permissions.
 
+Choose **Session history** or open `/ledger#history` to see up to 250 recent journal events, newest first. When both outcomes are present, **Show failures only** hides successful events without changing the saved journal. New HTTP and MCP events display UTC dates. Older entries lack a reliable clock marker and show only sequence numbers. The journal keeps append order even if the system clock changes.
+
 ## Workspace reports
 
 For a counts-only Markdown file, run `blood-craft-anything report-summary --data-dir DIR > summary.md`. In the workbench, **Preview counts** opens the live summary as plain text and **Save counts** requests a fresh copy from `/api/report-summary`. The CLI reads saved state. Review the actual file before sharing: totals can be sensitive and the project may change between preview and download.

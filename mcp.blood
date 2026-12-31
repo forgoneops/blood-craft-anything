@@ -220,7 +220,7 @@ priv fn write_reply(
     let reply = match (try frame.to_str()) {
         .Ok(line) => {
             if line.trim().is_empty() { return }
-            handle_line(mut engine, line, std.sys.Clock.now())
+            handle_line(mut engine, line, blood_craft_anything.evidence.wall_ms())
         }
         .Err(_) => err_envelope("null", -32700, "Parse error")
     }
