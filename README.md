@@ -141,6 +141,12 @@ blood-craft-anything design-tokens editorial-obsidian            # generate WCAG
 blood-craft-anything full-audit ./target                         # single-pass executive security & supply-chain audit
 ```
 
+## Search the current investigation
+
+Open **Knowledge** in the workbench or visit `/knowledge`. Search by phrase or record ID across evidence summaries, finding statements, hypothesis claims, questions and the handoff. Matching uses Unicode simple lowercase. Results show up to 50 excerpts. Follow a ledger link to inspect evidence or cited findings. Findings without usable citations are marked **Needs review** and stay out of reports.
+
+Search uses a local POST (up to 256 UTF-8 bytes), not a URL parameter. It does not write to the journal or build a separate index. It does not search other workspaces, attachments or raw evidence details.
+
 ## Investigation snapshots
 
 Run `blood-craft-anything snapshot NEW_DIR --data-dir WORKSPACE` with an existing writable parent and a fresh destination. This copies only the saved `investigation.json`, preserves its bytes and checks the decoded state after writing. It does not include media, open in-memory edits or other project files. A failed operation may leave an incomplete destination. Do not use it unless verification succeeded. Use `report --data-dir NEW_DIR` to inspect the copy, or `serve --data-dir NEW_DIR` to continue separately.
