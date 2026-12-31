@@ -90,7 +90,9 @@ pub layer CraftApp(
         if http.unmatched_response(req) is .Some(answer) { return harden(answer) }
         match req.route_id {
             0 => {
-                let page = blood_craft_anything.ui_html.index_html()
+                let page = std.sync.Shared.with_mutex(state, { st =>
+                    blood_craft_anything.ui_html.workspace_html(st.investigation, st.policy.deep_mode, blood_craft_anything.engine.list_toolsets(st))
+                })
                 harden(http.Response.text(200, move page).with_content_type("text/html; charset=utf-8"))
             }
             1 => {
