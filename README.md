@@ -144,20 +144,20 @@ blood-craft-anything full-audit ./target                         # single-pass e
 
 Run `blood-craft-anything snapshot NEW_DIR --data-dir WORKSPACE` with an existing writable parent and a fresh destination. This copies only the saved `investigation.json`, preserves its bytes and checks the decoded state after writing. It does not include media, open in-memory edits or other project files. A failed operation may leave an incomplete destination. Do not use it unless verification succeeded. Use `report --data-dir NEW_DIR` to inspect the copy, or `serve --data-dir NEW_DIR` to continue separately.
 
-## BloodReel Studio: shared shot notes
+## killsh0t: shared shot notes
 
 The standalone notes editor and the embedded BloodCraft route use the same Blood implementation in `reel.blood`. Both serve script-free forms on loopback. This is the shot-note editor, not the renderer or a video player.
 
 ```sh
-blood build blood_craft_anything.reel.main -o ./bloodreel-notes
-./bloodreel-notes
+blood build blood_craft_anything.reel.main -o ./killsh0t-notes
+./killsh0t-notes
 ```
 
-Open `http://127.0.0.1:4176/` for the standalone editor. It needs no running BloodCraft service. To work inside BloodCraft, run `./blood-craft-anything serve --data-dir WORKSPACE` and choose BloodReel Studio (`/reel`). The opening row is a starter draft, not a loaded project.
+Open `http://127.0.0.1:4176/` for the standalone editor. It needs no running BloodCraft service. To work inside BloodCraft, run `./blood-craft-anything serve --data-dir WORKSPACE` and choose killsh0t (`/killsh0t`). The opening row is a starter draft, not a loaded project.
 
-From the separate BloodReel checkout, run `out/bloodreel iris.json shots /absolute/workspace/BloodReel-notes.json` with an existing workspace and a fresh output path. Use `segments` instead of `shots` for analyzer output. In BloodCraft select **Open workspace notes**. Either editor also accepts pasted note arrays under **Replace timeline from JSON**. Do not paste the image-rich Studio export.
+From the separate killsh0t checkout, run `out/killsh0t iris.json shots /absolute/workspace/killsh0t-notes.json` with an existing workspace and a fresh output path. For older producer builds, substitute `out/bloodreel` and keep the new output filename. Use `segments` instead of `shots` for analyzer output. In BloodCraft select **Open workspace notes**. Old `/reel` links still work. BloodCraft falls back to `BloodReel-notes.json` only if `killsh0t-notes.json` is missing. It never rewrites either file. Either editor also accepts pasted note arrays under **Replace timeline from JSON**. Do not paste the image-rich Studio export.
 
-Apply edits, append a shot, or clear a label to remove its row. Download JSON to keep changes; the editor never overwrites the source. Reloading the start page discards the draft. The compact array stores times and text, not stable shot IDs. Use 1–300 ordered, non-overlapping rows within 24 hours. The workspace file limit is 1 MiB; URL-encoded edits have a 256 KiB request limit and a conservative size check. WebVTT from this editor is not checked against media duration. Use the CLI below for that check.
+The timeline links to each shot and highlights gaps from time zero to the last note. Times reflect the last applied draft, not the length of the source video. Apply edits, append a shot, or clear a label to remove its row. Download JSON to keep changes; the editor never overwrites the source. Reloading the start page discards the draft. The compact array stores times and text, not stable shot IDs. Use 1–300 ordered, non-overlapping rows within 24 hours. The workspace file limit is 1 MiB; URL-encoded edits have a 256 KiB request limit and a conservative size check. WebVTT from this editor is not checked against media duration. Use the CLI below for that check.
 
 ## Local video review
 
