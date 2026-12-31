@@ -140,6 +140,10 @@ blood-craft-anything design-tokens editorial-obsidian            # generate WCAG
 blood-craft-anything full-audit ./target                         # single-pass executive security & supply-chain audit
 ```
 
+## Read-only investigation
+
+Open `/ledger` on the local workbench server or choose **Read-only view** in Investigation. Follow **Sources** to an evidence record and **Cited by** back to any finding that cites it. The page uses no JavaScript. Refresh to see changes. Links refer to positions in the current snapshot, not permanent record IDs. This view does not change server permissions.
+
 ## Workspace reports
 
 Use `blood-craft-anything report --data-dir DIR > report.md` to render saved findings and citations without starting a server. Substitute `report-html` for standalone HTML or `sarif` for CI. If `investigation.json` is missing, unreadable or malformed, export fails rather than presenting a blank report. Preserve the file and restore a valid backup before continuing.

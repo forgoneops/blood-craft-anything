@@ -8,42 +8,16 @@ priv fn item(title: str, meta: str, body: str) -> str {
 }
 
 pub fn workspace_html(st: blood_craft_anything.evidence.InvestigationState, deep: bool, tools: Vec<blood_craft_anything.engine.ToolsetInfo>) -> str {
+    render_workspace(st, deep, tools, false)
+}
+
+pub fn ledger_html(st: blood_craft_anything.evidence.InvestigationState) -> str {
+    render_workspace(st, false, [], true)
+}
+
+priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, deep: bool, tools: Vec<blood_craft_anything.engine.ToolsetInfo>, reader: bool) -> str {
     let selected = blood_craft_anything.evidence.select_findings(st)
-    let total: u64 = 0
-    let cards = std.bytes.Bytes.new()
-    for ts in tools {
-        let status = if ts.enabled { "ENABLED" } else { "OFF" }
-        cards.push_str(item(ts.name, "${ts.tool_count} tools · $status", ts.description))
-        if ts.enabled {
-            total += ts.tool_count
-        } else {
-            let name = blood_craft_anything.report_html.esc_html(ts.name)
-            cards.push_str("<button class=\"ghost\" type=\"button\" data-enable=\"$name\" aria-label=\"Enable $name\">ENABLE</button>")
-        }
-    }
-    let ev = std.bytes.Bytes.new()
-    if st.evidence.is_empty() {
-        ev.push_str(item("No evidence yet", "", "Records will appear here after your first study."))
-    }
-    let choices = std.bytes.Bytes.new()
-    for i in 0..st.evidence.len() {
-        let pos = st.evidence.len() - 1 - i
-        let e = st.evidence[pos]
-        let kind = std.text.show(e.kind).replace("ClaimKind.", "")
-        let unique = !selected.ambiguous.contains(e.id) && !e.id.trim().is_empty()
-        let label = if unique { kind.clone() } else { "${kind} · Check ID" }
-        if unique && e.id == e.id.trim() {
-            let id = blood_craft_anything.report_html.esc_html(e.id)
-            let source = blood_craft_anything.report_html.esc_html(e.source_tool)
-            choices.push_str("<option value=\"$id\">$source</option>")
-        }
-        ev.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"record-$pos\">")
-        ev.push_str(item("${e.id} · $label", e.source_tool, "${e.summary} (coverage: ${e.coverage})"))
-        ev.push_str("</article>")
-    }
-    ev.push_str("<datalist id=\"evidence-options\">")
-    ev.push_str(choices.to_str() ?? "")
-    ev.push_str("</datalist>")
+    let backlinks = Map.new<u64, Vec<u64>>()
     let rows = std.bytes.Bytes.new()
     if st.findings.is_empty() {
         rows.push_str(item("No findings yet", "", "Choose an evidence ID and enter a statement to record a finding."))
@@ -63,17 +37,74 @@ pub fn workspace_html(st: blood_craft_anything.evidence.InvestigationState, deep
         rows.push_str("</details>")
     }
     for i in 0..selected.rows.len() {
-        let row = st.findings[selected.rows[selected.rows.len() - 1 - i]]
+        let idx = selected.rows[selected.rows.len() - 1 - i]
+        let row = st.findings[idx]
+        let seen = Set.new<u64>()
+        rows.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"finding-$idx\">")
         let kind = std.text.show(row.kind).replace("ClaimKind.", "")
         rows.push_str(item(row.id, kind, row.statement))
         rows.push_str("<div class=\"citations\">Sources:")
         for id in row.evidence_ids {
             if selected.positions.lookup(id) is .Some(pos) {
+                if seen.contains(pos) { continue }
+                let _ = seen.insert(pos)
+                let refs: Vec<u64> = backlinks.remove(pos) ?? []
+                refs.push(idx)
+                backlinks.insert(pos, move refs)
                 let label = blood_craft_anything.report_html.esc_html(id)
                 rows.push_str("<a href=\"#record-$pos\">$label</a>")
             }
         }
-        rows.push_str("</div>")
+        rows.push_str("</div></article>")
+    }
+    let ev = std.bytes.Bytes.new()
+    if st.evidence.is_empty() {
+        ev.push_str(item("No evidence yet", "", "Records will appear here after your first study."))
+    }
+    let choices = std.bytes.Bytes.new()
+    for i in 0..st.evidence.len() {
+        let pos = st.evidence.len() - 1 - i
+        let e = st.evidence[pos]
+        let kind = std.text.show(e.kind).replace("ClaimKind.", "")
+        let unique = !selected.ambiguous.contains(e.id) && !e.id.trim().is_empty()
+        let label = if unique { kind.clone() } else { "${kind} · Check ID" }
+        if !reader && unique && e.id == e.id.trim() {
+            let id = blood_craft_anything.report_html.esc_html(e.id)
+            let source = blood_craft_anything.report_html.esc_html(e.source_tool)
+            choices.push_str("<option value=\"$id\">$source</option>")
+        }
+        ev.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"record-$pos\">")
+        ev.push_str(item("${e.id} · $label", e.source_tool, "${e.summary} (coverage: ${e.coverage})"))
+        if backlinks.remove(pos) is .Some(refs) {
+            ev.push_str("<div class=\"citations\">Cited by:")
+            for idx in refs {
+                let name = blood_craft_anything.report_html.esc_html(st.findings[idx].id)
+                ev.push_str("<a href=\"#finding-$idx\">$name</a>")
+            }
+            ev.push_str("</div>")
+        }
+        ev.push_str("</article>")
+    }
+    ev.push_str("<datalist id=\"evidence-options\">")
+    ev.push_str(choices.to_str() ?? "")
+    ev.push_str("</datalist>")
+    let evidence = ev.to_str() ?? ""
+    let findings = rows.to_str() ?? ""
+    if reader {
+        let head = page_head().replace("Workbench", "Investigation")
+        return "$head<main class=\"reader\"><nav class=\"citations\"><a href=\"/\">Workbench</a><a href=\"/ledger\">Refresh</a><a href=\"/api/report.html\">HTML report</a></nav><h1>Investigation · Read only</h1><div class=\"cols-2\"><section class=\"card\"><h2>Evidence (${st.evidence.len()})</h2>$evidence</section><section class=\"card\"><h2>Cited findings (${selected.rows.len()})</h2>$findings</section></div></main></body></html>"
+    }
+    let total: u64 = 0
+    let cards = std.bytes.Bytes.new()
+    for ts in tools {
+        let status = if ts.enabled { "ENABLED" } else { "OFF" }
+        cards.push_str(item(ts.name, "${ts.tool_count} tools · $status", ts.description))
+        if ts.enabled {
+            total += ts.tool_count
+        } else {
+            let name = blood_craft_anything.report_html.esc_html(ts.name)
+            cards.push_str("<button class=\"ghost\" type=\"button\" data-enable=\"$name\" aria-label=\"Enable $name\">ENABLE</button>")
+        }
     }
     let page = index_html().replace("id=\"statTargets\">0", "id=\"statTargets\">${st.targets.len()}").replace("id=\"statEvidence\">0", "id=\"statEvidence\">${st.evidence.len()}").replace("id=\"statFindings\">0", "id=\"statFindings\">${selected.rows.len()}").replace("id=\"statTools\">…", "id=\"statTools\">$total")
     // Split the trusted template before inserting any user text.
@@ -82,8 +113,6 @@ pub fn workspace_html(st: blood_craft_anything.evidence.InvestigationState, deep
     let dot = if deep { "dot deep" } else { "dot" }
     let parts = page.replace("MODE: CLEAN ROOM", "MODE: $mode").replace("ENABLE DEEP MODE", action).replace("class=\"dot\" id=\"modeDot\"", "class=\"$dot\" id=\"modeDot\"").replace("id=\"modeBadge\"", "id=\"modeBadge\" data-deep=\"$deep\"").replace("id=\"toolsetCount\">", "id=\"toolsetCount\">(${tools.len()})").split("<!--ledger-->")
     let catalog = cards.to_str() ?? ""
-    let evidence = ev.to_str() ?? ""
-    let findings = rows.to_str() ?? ""
     "${parts[0]}$evidence${parts[1]}$findings${parts[2]}$catalog${parts[3]}"
 }
 
@@ -94,6 +123,9 @@ test "ledger links only unique sources and identifies excluded references" {
     }
     st.findings.push(blood_craft_anything.evidence.Finding { id: "first", statement: "Visible", evidence_ids: ["a&b"] })
     st.findings.push(blood_craft_anything.evidence.Finding { id: "second", statement: "Excluded draft", evidence_ids: ["dup", "gone"] })
+    let reader = ledger_html(st)
+    assert reader.contains("href=\"#finding-0\">first</a>") && !reader.contains("#finding-1")
+    assert !reader.contains("<script") && !reader.contains("<input")
     let html = workspace_html(st, false, [])
     assert html.contains("href=\"#record-0\">a&amp;b</a>")
     assert html.contains("Duplicate ID: dup; Missing ID: gone") && !html.contains("Excluded draft")
@@ -103,7 +135,7 @@ test "ledger links only unique sources and identifies excluded references" {
 /// Embedded BloodCraft Anything Workbench UI (Scythed UI).
 /// Apple HIG Clarity & Deference + WebGL2 ambient film-grain/crimson shader + asymmetric 45-deg cut corners.
 /// Zero innerHTML, full keyboard navigation (Cmd/Ctrl+K Command Palette, Ctrl+1..5 tabs), prefers-reduced-motion safe.
-pub fn index_html() -> str {
+priv fn page_head() -> str {
     r#"<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -349,9 +381,15 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
   .stage { padding: 18px 16px 48px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+.reader { max-width:1440px; margin:auto; padding:clamp(12px,3vw,42px); }
+.reader .card { min-width:0; }
 </style>
 </head>
-<body>
+<body>"#
+}
+
+pub fn index_html() -> str {
+    let body = r#"
 <noscript><style>.shell{display:block!important}.pane{display:none!important}#pane-inv{display:block!important}.sidebar,button,input,textarea,.nav,.mode-pill{display:none!important}</style><p>Read-only investigation. Reload for updates. <a href="/api/report.html">Open report</a></p></noscript>
 <canvas id="neo-bg" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bs-ink" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -438,7 +476,7 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
     <section class="pane" id="pane-inv">
       <div class="cols-2">
         <div class="card">
-          <div class="card-head"><h2>Evidence Ledger</h2><span class="muted mono">Observed · Derived · Inferred</span></div>
+          <div class="card-head"><h2>Evidence Ledger</h2><span class="muted mono"><a class="ghost" href="/ledger" target="_blank" rel="noopener">Read-only view</a></span></div>
           <div id="evList"><!--ledger--></div>
         </div>
         <div class="card">
@@ -870,4 +908,5 @@ document.getElementById('btnRebuildCheck').onclick = async () => {
 </script>
 </body>
 </html>"#
+    "${page_head()}$body"
 }

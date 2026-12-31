@@ -76,6 +76,7 @@ pub layer CraftApp(
 ): http.App needs { std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Env } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", 0)?
+        b.add(.Get, "/ledger", 8)?
         b.add(.Get, "/api/health", 1)?
         b.add(.Get, "/api/investigation", 2)?
         b.add(.Post, "/api/tool", 3)?
@@ -92,6 +93,12 @@ pub layer CraftApp(
             0 => {
                 let page = std.sync.Shared.with_mutex(state, { st =>
                     blood_craft_anything.ui_html.workspace_html(st.investigation, st.policy.deep_mode, blood_craft_anything.engine.list_toolsets(st))
+                })
+                harden(http.Response.text(200, move page).with_content_type("text/html; charset=utf-8"))
+            }
+            8 => {
+                let page = std.sync.Shared.with_mutex(state, { st =>
+                    blood_craft_anything.ui_html.ledger_html(st.investigation)
                 })
                 harden(http.Response.text(200, move page).with_content_type("text/html; charset=utf-8"))
             }
