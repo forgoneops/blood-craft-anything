@@ -2,7 +2,7 @@
   <img src="assets/logo-icon.png" width="128" height="128" alt="BloodCraft Anything emblem: terminal ASCII Grim Reaper with a glowing crimson scythe inside a 45-degree chamfered obsidian badge" />
 </p>
 
-<h1 align="center">BloodCraft Anything</h1>
+<h1 align="center">BloodCraft Anything 5</h1>
 
 <p align="center">
   <b>See how any binary, package, firmware, game or AI model works, then rebuild your own version natively in Blood; an open-source, clean-room reverse-engineering engine in pure Blood.</b><br>
@@ -37,7 +37,7 @@
 <p align="center">
   <img src="assets/promo.gif" alt="Blood Craft Anything promotional walkthrough: hero overview, 4-stage Clean Room pipeline, and live Blood-styled Workbench UI" width="100%">
   <br>
-  <sub><b>BloodCraft Anything v5.0.0:</b> 104+ pure-Blood tools + headless Agent Harness (<code>bleed</code>, <code>port</code>, <code>council</code>, <code>harness</code>, <code>export-skill</code>) shipping natively on Linux, macOS (ARM64/Intel), and Windows. Zero Docker, zero Electron, zero Python, zero Chromium. (<a href="assets/promo.mp4">Download MP4</a>)</sub>
+  <sub><b>BloodCraft Anything 5:</b> 104+ pure-Blood tools + headless Agent Harness (<code>bleed</code>, <code>port</code>, <code>council</code>, <code>harness</code>, <code>export-skill</code>) shipping natively on Linux, macOS (ARM64/Intel), and Windows. Zero Docker, zero Electron, zero Python, zero Chromium. (<a href="assets/promo.mp4">Download MP4</a>)</sub>
 </p>
 
 <br>
@@ -70,7 +70,7 @@
 
 Blood Craft Anything is inspired by [Craft Anything](https://github.com/storytold/craft-anything), but built from scratch in [Blood](https://blood-lang.org/) with a different engineering philosophy: **zero-dependency speed, built-in binary security/CI standards, and native Blood reconstruction**.
 
-| **Capability** | **Original Craft Anything (Rust)** | **BloodCraft Anything v5.0.0 (Blood)** |
+| **Capability** | **Original Craft Anything (Rust)** | **BloodCraft Anything 5 (Blood)** |
 |---|---|---|
 | **Language & Runtime** | ~320k LOC Rust + `egui`/`wgpu` desktop GUI | Pure Blood (`v0.0.28`), **single 4.5 MB native binary (Linux, macOS ARM64/Intel, Windows .exe)**, `0` GC, `0` FFI, `0` unsafe, `0` Python, typed `needs`/`provide` effects |
 | **Build & Test Loop** | Heavy multi-crate Cargo workspace | Instant incremental `blood check` / `blood lint` (`0` warnings) / `blood lint --dead` (`0` dead) / `blood test` (**55/55**, including MCP shield, multi-language port, and council tests) |
@@ -139,6 +139,12 @@ blood-craft-anything ui-audit https://blood-lang.org/            # pure-Blood An
 blood-craft-anything design-tokens editorial-obsidian            # generate WCAG-AA-verified design tokens (5 archetypes)
 blood-craft-anything full-audit ./target                         # single-pass executive security & supply-chain audit
 ```
+
+## Workspace reports
+
+Use `blood-craft-anything report --data-dir DIR > report.md` to render saved findings and citations without starting a server. Substitute `report-html` for standalone HTML or `sarif` for CI. If `investigation.json` is missing, unreadable or malformed, export fails rather than presenting a blank report. Preserve the file and restore a valid backup before continuing.
+
+Use `--` before filenames that start with `--`. Unknown commands and options exit with status 2. Run `blood-craft-anything --help` for the command list.
 
 ## Under the hood
 
