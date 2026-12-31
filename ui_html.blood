@@ -408,6 +408,7 @@ pub fn index_html() -> str {
     <button class="nav" data-tab="build" type="button"><span><span class="nav-num">03</span>Build in Blood</span></button>
     <button class="nav" data-tab="cmp" type="button"><span><span class="nav-num">04</span>Compare &amp; Oracle</span></button>
     <button class="nav" data-tab="tools" type="button"><span><span class="nav-num">05</span>Toolsets &amp; MCP</span></button>
+    <a class="nav" href="/reel"><span><span class="nav-num">06</span>BloodReel Studio</span></a>
     <div class="sidebar-foot">
       <div class="mode-pill"><span class="dot" id="modeDot"></span><span id="modeBadge">MODE: CLEAN ROOM</span></div>
       <button class="ghost" id="btnToggleDeep" type="button" style="width:100%;margin-top:8px">ENABLE DEEP MODE</button>

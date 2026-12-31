@@ -1,0 +1,138 @@
+namespace blood_craft_anything.reel
+
+pub fn routes_for_editor(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+    b.add(.Get, "/reel", 20)?
+    b.add(.Post, "/reel/edit", 21)?
+    b.add(.Post, "/reel/json", 22)?
+    b.add(.Post, "/reel/vtt", 23)?
+    b.add(.Post, "/reel/add", 24)?
+}
+
+priv fn input(raw: str) -> Option<str> {
+    let .Ok(fields) = try http.parse_query_pairs(raw.replace("+", "%20")) else { return .None }
+    let rows: Vec<blood_craft_anything.video.Note> = []
+    let start: u64 = 0
+    let end: u64 = 0
+    let step: u64 = 0
+    for (key, value) in fields {
+        if key == "notes" && fields.len() == 1 { return .Some(value.clone()) }
+        if step == 0 && key == "start" {
+            let parsed: Option<u64> = try std.num.parse_u64(value)
+            let .Some(n) = parsed else { return .None }
+            start = n
+            step = 1
+        } else if step == 1 && key == "end" {
+            let parsed: Option<u64> = try std.num.parse_u64(value)
+            let .Some(n) = parsed else { return .None }
+            end = n
+            step = 2
+        } else if step == 2 && key == "text" {
+            if !value.trim().is_empty() {
+                rows.push(blood_craft_anything.video.Note { start_ms: start, end_ms: end, text: value.clone() })
+            }
+            step = 0
+        } else { return .None }
+    }
+    if step != 0 { return .None }
+    .Some(std.json.encode(rows))
+}
+
+priv fn page(notes: Vec<blood_craft_anything.video.Note>, embedded: bool) -> str {
+    let html = r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BloodReel Studio · Shot notes</title>
+<style>body{background:#101113;color:#eee;font:16px system-ui;margin:5vh auto;padding:0 4vw;max-width:1000px}a,small{color:#ff826e}nav,section{display:flex;gap:12px;flex-wrap:wrap}h1{font-size:clamp(28px,5vw,58px);letter-spacing:-.05em;margin:24px 0 0}p,label{color:#bbb}article{padding:18px 0;border-top:1px solid #444}article:target{background:#292021}label{display:grid;gap:6px;flex:1;min-width:120px}label:last-child{flex:3;min-width:210px}input,textarea,button{box-sizing:border-box;background:#202226;border:1px solid #48494c;border-radius:6px;color:white;font:inherit;padding:10px;width:100%}textarea{margin:12px 0;font:14px monospace}button{width:auto;cursor:pointer}button:first-child,button:hover{background:#ff826e;color:#171719}details{margin-top:32px}summary{cursor:pointer}b{font:14px monospace;color:#ffad9e;display:block;margin-bottom:12px}</style>"#
+    if embedded { html.push(r#"<nav><a href="/">BloodCraft Anything</a><a href="/ledger">Evidence ledger</a><a href="/reel/workspace">Open workspace notes</a></nav>"#) }
+    html.push(r#"<h1>BloodReel Studio</h1><p>Shot notes · Times in milliseconds. Clear a label to remove its row. Download JSON before leaving.</p><form method="post" action="/reel/edit">"#)
+    let i: u64 = 0
+    for n in notes {
+        i += 1
+        let text = blood_craft_anything.report_html.esc_html(n.text)
+        let a = blood_craft_anything.video.stamp(n.start_ms)
+        let b = blood_craft_anything.video.stamp(n.end_ms)
+        html.push("<article id=\"shot-$i\"><b>SHOT $i · $a → $b</b><section><label>In<input name=start type=number min=0 required value=\"${n.start_ms}\"></label><label>Out<input name=end type=number min=1 required value=\"${n.end_ms}\"></label><label>Note<input name=text value=\"$text\"></label></section></article>")
+    }
+    html.push(r#"<section><button>Apply</button><button formaction="/reel/add">Add shot</button><button formaction="/reel/json">Download JSON</button><button formaction="/reel/vtt">Download WebVTT</button></section></form><details><summary>Replace timeline from JSON</summary><form method="post" action="/reel/edit"><textarea name="notes" rows="6" required placeholder='[{"start_ms":0,"end_ms":2000,"text":"Opening"}]'></textarea><button>Load notes</button></form></details><p>Local draft · No media attached. Validate against your MP4 with video-vtt.</p></html>"#)
+    html
+}
+
+priv fn invalid() -> http.Response {
+    http.Response.text(422, "Use Back to revise the draft. Provide 1–300 ordered, non-overlapping shots with nonempty single-line labels and positive durations within 24 hours.")
+}
+
+pub fn respond(req: http.Request, embedded: bool) -> http.Response {
+    let json = if req.route_id == 19 || req.route_id == 20 {
+        r#"[{"start_ms":0,"end_ms":2000,"text":"Opening"}]"#
+    } else {
+        let .Ok(raw) = try std.text.from_utf8_slice(req.body_bytes()) else { return invalid() }
+        let .Some(data) = input(raw) else { return invalid() }
+        data
+    }
+    render(json, req.route_id, embedded)
+}
+
+pub fn workspace(dir: str) -> http.Response needs { std.sys.Fs } {
+    let path = std.path.join_in(std.path.host_flavor(), dir, "BloodReel-notes.json")
+    let .Ok(bytes) = try std.sys.Fs.read_regular_bounded_nofollow(path, 1048576) else {
+        return http.Response.text(404, "Place BloodReel-notes.json (up to 1 MiB) in the workspace directory and retry.")
+    }
+    let .Ok(text) = try bytes.to_str() else { return invalid() }
+    render(text, 20, true)
+}
+
+priv fn render(json: str, action: u32, embedded: bool) -> http.Response {
+    let .Ok(notes) = try std.json.decode<Vec<blood_craft_anything.video.Note>>(json) else { return invalid() }
+    if notes.is_empty() || notes.len() > 300 { return invalid() }
+    // Reserve room for form keys, integer fields and percent-encoded UTF-8 on the next edit.
+    let bound = notes.len() * 64
+    for n in notes { bound += 3 * n.text.len() }
+    if bound > 262144 { return http.Response.text(413, "Split these notes before editing: encoded form may exceed 256 KiB.") }
+    let vtt = blood_craft_anything.video.cues(json, 86400000)
+    if vtt.is_empty() { return invalid() }
+    if action == 22 {
+        return http.Response.text(200, std.json.encode(notes)).with_content_type("application/json").with_header("content-disposition", "attachment; filename=BloodReel-notes.json")
+    }
+    if action == 23 {
+        return http.Response.text(200, move vtt).with_content_type("text/vtt; charset=utf-8").with_header("content-disposition", "attachment; filename=BloodReel.vtt")
+    }
+    if action == 24 {
+        let start = notes[notes.len() - 1].end_ms
+        if notes.len() >= 300 || start >= 86400000 { return invalid() }
+        notes.push(blood_craft_anything.video.Note { start_ms: start, end_ms: std.num.min(start + 2000, 86400000), text: "New shot" })
+    }
+    http.Response.text(200, page(notes, embedded)).with_content_type("text/html; charset=utf-8")
+}
+
+priv layer Studio(): http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 19)?
+        routes_for_editor(mut b)?
+    }
+    fn handle(mut req: http.Request) -> http.Response {
+        if blood_craft_anything.server.check_guards(req) is .Some(blocked) { return blocked }
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        respond(req, false).with_header("cache-control", "no-store").with_header("x-content-type-options", "nosniff")
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        provide { Studio() } {
+            let listener = http.listen(4176) catch {
+                std.sys.IoError { .. } => {
+                    std.sys.Stdio.eprintln("bloodreel: failed to bind 127.0.0.1:4176")
+                    return 1u8
+                }
+            }
+            defer { std.sys.Net.close(move listener) ?? () }
+            let signals = std.sys.Signals.open([.Int, .Term]) catch {
+                std.sys.IoError { .. } => return 1u8
+            }
+            defer signals.close() ?? ()
+            std.sys.Stdio.eprintln("BloodReel Studio listening on http://127.0.0.1:4176")
+            http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue }) catch {
+                std.sys.IoError { .. } => return 1u8
+                e => { std.sys.Stdio.eprintln("route conflict: $e"); return 1u8 }
+            }
+            0u8
+        }
+    }
+}
