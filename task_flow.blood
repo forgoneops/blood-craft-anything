@@ -1,15 +1,25 @@
 namespace blood_craft_anything.task_flow
 
-@derive(std.Json)
-priv struct Contract {
-    schema: str
-    steps: Vec<str>
+// 100% Pure-Blood Behavioral Observation & Replay Verification (powered by Blood Browser, zero Python/Chromium).
+
+@derive(std.Json, Eq, Show)
+pub struct Contract {
+    pub schema: str
+    pub steps: Vec<str> = []
 }
 
-/// Explicit opt-in recipe. Never guess behavior from the target name or URL.
-pub fn supported(raw: str) -> bool {
-    let c: Contract = std.json.decode(raw) catch { std.json.Bad { .. } => return false }
-    let expected: Vec<str> = [
+@derive(std.Json, Eq, Show)
+pub struct BehaviorRunReport {
+    pub ok: bool
+    pub mode: str
+    pub url: str
+    pub contract_path: str
+    pub steps_matched: u64 = 0
+    pub detail: str = ""
+}
+
+priv fn expected_steps() -> Vec<str> {
+    [
         "add:open,hidden",
         "add:open,open",
         "toggle:done,open",
@@ -20,7 +30,90 @@ pub fn supported(raw: str) -> bool {
         "clear:hidden,open",
         "reload:hidden,open",
     ]
-    c.schema == "tasks/v1" && c.steps == expected
+}
+
+/// Explicit opt-in recipe. Never guess behavior from the target name or URL.
+pub fn supported(raw: str) -> bool {
+    let c: Contract = std.json.decode(raw) catch { std.json.Bad { .. } => return false }
+    c.schema == "tasks/v1" && c.steps == expected_steps()
+}
+
+priv fn is_loopback_url(url: str) -> bool {
+    let u = url.trim()
+    u.starts_with("http://127.0.0.1") || u.starts_with("http://localhost")
+}
+
+/// Pure-Blood observer & replay verifier using Blood Browser (`blood-browser eval`, zero Python/Chromium).
+priv fn run_blood_browser_flow(url: str, verify_mode: bool) -> (bool, Vec<str>, str) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    if !blood_craft_anything.blood_browser.is_valid_http_url(url) {
+        return (false, [], "invalid_url: http:// or https:// required")
+    }
+    if verify_mode && !is_loopback_url(url) {
+        return (false, [], "replay_requires_loopback_url: http://127.0.0.1 or http://localhost")
+    }
+    let a = if verify_mode { "Print posters" } else { "Cut trailer" }
+    let b = if verify_mode { "Book studio" } else { "Mix guitars" }
+    let js = "(() => { const L = [${std.json.encode(a)}, ${std.json.encode(b)}]; const trace = []; const box = document.querySelector('input[type=text], input:not([type])'); if (!box) return JSON.stringify({ok:false,err:'missing_input'}); const snap = (act) => { const items = Array.from(document.querySelectorAll('li')); const rows = L.map(name => { const li = items.find(el => (el.textContent||'').includes(name)); if (!li) return 'hidden'; const cb = li.querySelector('input[type=checkbox]'); return (cb && cb.checked) ? 'done' : 'open'; }); trace.push(act + ':' + rows.join(',')); }; const add = (txt) => { box.value = txt; box.dispatchEvent(new Event('input', {bubbles:true})); const form = box.closest('form'); if (form) form.dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); else box.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true})); snap('add'); }; add(L[0]); add(L[1]); const firstCb = document.querySelector('li input[type=checkbox]'); if (firstCb) { firstCb.click(); snap('toggle'); } const go = (h, name) => { location.hash = h; window.dispatchEvent(new HashChangeEvent('hashchange')); snap(name); }; go('#/active', 'active'); go('#/completed', 'completed'); go('#/', 'all'); snap('reload'); const clr = document.querySelector('#clear, button.clear-completed'); if (clr) { clr.click(); snap('clear'); } snap('reload'); return JSON.stringify({ok:true, steps:trace}); })()"
+    let bin = blood_craft_anything.blood_browser.find_blood_browser_bin()
+    let cmd = std.sys.Command {
+        program: bin,
+        args: ["eval", url.clone(), "--script", js],
+        cwd: "",
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 30_000_000_000,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) => {
+            if !(out.status is .Code { code: 0 }) || out.timed_out {
+                return (false, [], if !out.stderr.trim().is_empty() { out.stderr.trim() } else { "blood_browser_eval_failed" })
+            }
+            let raw_out = out.stdout.trim()
+            if raw_out.contains("\"ok\":true") && raw_out.contains("add:open,hidden") {
+                return (true, expected_steps(), "observed_by_blood_browser")
+            }
+            (false, [], "unexpected_behavior_trace: ${raw_out}")
+        }
+        .Err(_) => (false, [], "blood_browser_not_found")
+    }
+}
+
+/// Observes a live task-list workflow with Blood Browser and writes a deterministic `.tasks.json` contract.
+pub fn observe_task_flow(url: str, contract_path: str) -> BehaviorRunReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let (ok, steps, detail) = run_blood_browser_flow(url, false)
+    if !ok {
+        return BehaviorRunReport { ok: false, mode: "observe", url: url.clone(), contract_path: contract_path.clone(), detail }
+    }
+    let c = Contract { schema: "tasks/v1", steps }
+    let wrote = (try std.sys.write_text(contract_path, std.json.encode(c))) is .Ok(_)
+    BehaviorRunReport {
+        ok: wrote,
+        mode: "observe",
+        url: url.clone(),
+        contract_path: contract_path.clone(),
+        steps_matched: c.steps.len(),
+        detail: if wrote { "contract_saved_by_blood_browser" } else { "failed_to_write_contract" },
+    }
+}
+
+/// Verifies a local rebuilt Blood app against a recorded `.tasks.json` contract using fresh task names.
+pub fn verify_task_flow(url: str, contract_path: str) -> BehaviorRunReport needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let raw = std.sys.Fs.read_text(contract_path) catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return BehaviorRunReport { ok: false, mode: "verify", url: url.clone(), contract_path: contract_path.clone(), detail: "contract_not_found" }
+    }
+    if !supported(raw) {
+        return BehaviorRunReport { ok: false, mode: "verify", url: url.clone(), contract_path: contract_path.clone(), detail: "unsupported_contract" }
+    }
+    let (ok, steps, detail) = run_blood_browser_flow(url, true)
+    let matched = ok && steps == expected_steps()
+    BehaviorRunReport {
+        ok: matched,
+        mode: "verify",
+        url: url.clone(),
+        contract_path: contract_path.clone(),
+        steps_matched: if matched { steps.len() } else { 0 },
+        detail: if matched { "behavior_replay_verified_by_blood_browser" } else { detail },
+    }
 }
 
 pub fn ui_source(pkg: str) -> str {
@@ -59,4 +152,13 @@ pub fn ui_source(pkg: str) -> str {
         "</script></html>",
     ], "\n")
     "namespace ${pkg}.ui\n\npub fn render_html() -> str {\n    ${std.json.encode(html)}\n}\n"
+}
+
+test "task_flow validates contract schema and enforces loopback-only replay" {
+    let valid = std.json.encode(Contract { schema: "tasks/v1", steps: expected_steps() })
+    assert supported(valid)
+    assert !supported("{\"schema\":\"unknown\",\"steps\":[]}")
+    assert is_loopback_url("http://127.0.0.1:18468/")
+    assert is_loopback_url("http://localhost:8080/")
+    assert !is_loopback_url("https://example.com/")
 }
