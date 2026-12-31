@@ -86,7 +86,7 @@ pub layer CraftApp(
             }
             1 => {
                 let deep = std.sync.Shared.with_mutex(state, { st => st.policy.deep_mode })
-                harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "4.4.0", deep_mode: deep }))
+                harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: "5.0.0", deep_mode: deep }))
             }
             2 => {
                 let resp = std.sync.Shared.with_mutex(state, { st =>

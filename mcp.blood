@@ -138,7 +138,7 @@ pub fn handle_line(
             let init_res = McpInitResult {
                 protocolVersion: "2024-11-05",
                 capabilities: McpCapabilities { tools: McpToolsCap { listChanged: true } },
-                serverInfo: McpServerInfo { name: "blood-craft-anything", version: "4.4.0" },
+                serverInfo: McpServerInfo { name: "blood-craft-anything", version: "5.0.0" },
             }
             ok_envelope(req.id, std.json.encode(init_res))
         }
@@ -239,7 +239,7 @@ test "mcp server complies with MCP 2024-11-05 initialize, ping, tools/list, obje
         let eng = blood_craft_anything.engine.init_engine("/mcp-bca", pol, true)?
 
         let r1 = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#, 1)
-        assert r1.contains("\"protocolVersion\":\"2024-11-05\"") && r1.contains("\"version\":\"4.4.0\"")
+        assert r1.contains("\"protocolVersion\":\"2024-11-05\"") && r1.contains("\"version\":\"5.0.0\"")
 
         let rp = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#, 2)
         assert rp.contains("\"result\":{}")

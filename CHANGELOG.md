@@ -4,6 +4,20 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-31
+
+### Added
+- **Unified Headless Terminal Harness (`bleed`, `harness`, `export-skill` in `harness.blood`)**:
+  - `blood-craft-anything bleed <target>` merges Shield (`poison-scan`), Inspect (`full-audit`), Code-Graphing (`port-ir`), and Expert Council (`council`) into a single headless terminal command with deterministic `APPROVED` / `VETOED` exit codes.
+  - `blood-craft-anything harness <bleed|port|audit|craft> <target>` emits a gate-enforced 5-phase agent execution plan, and `export-skill` generates a universal drop-in `SKILL.md` for Claude Code, Codex, Hermes, Cursor, and Antigravity.
+- **Deterministic Expert Council & Runtime-Agnostic Subagent Review (`council.blood`)**:
+  - `blood-craft-anything council <target>` runs 4 deterministic pure-Blood VETO gates (Security, Clean-Room & Shield, UI Craft, Zero-Bloat) and emits 4 isolated subagent review briefs (`clean_room_auditor`, `behavior_breaker`, `security_reviewer`, `craft_simplifier`) with zero LLM calls and zero vendor lock-in.
+- **Pure-Blood Multi-Language Parser & IR Compiler (`port_lang.blood`)**:
+  - `blood-craft-anything port-ir <file>` and `port <file> <out_dir>` parse TypeScript/JS, Python, Go, Rust, and C/C++ into a unified `PortIR` and emit a compiling, zero-dependency pure-Blood project.
+- **100% Pure-Blood Behavioral Observation & Replay (`task_flow.blood`)**:
+  - `behavior-observe` and `behavior-verify` run natively via Blood Browser (zero Python, zero Playwright, zero Chromium) and track explicit `behavior_status` separately from build success.
+- **Version Sync**: synced CLI, MCP `serverInfo`, and HTTP `/api/health` to `5.0.0` (55/55 tests PASS, 0 lint, 0 dead).
+
 ## [4.4.0] - 2026-12-31
 
 ### Added
