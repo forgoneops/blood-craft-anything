@@ -152,6 +152,8 @@ A single **4.5 MB native ELF64 binary** written in [Blood v0.0.26](https://blood
 | **L2 Security & Oracle** | `clean_room.blood`, `oracle_harden.blood`, `security_checksec.blood` | Default-on Clean Room + `--read-root` boundary, differential `oracle_diff`, `reaproof` leak grader, pure-Blood ELF64 **`checksec`**, PEM/DER/Authenticode/Apple CodeSign detector |
 | **L3–L6 Synthesis, UI Critic & MCP** | `craft_synth.blood`, `ui_craft_critic.blood`, `builder.blood`, `full_audit.blood`, `report_html.blood`, `engine.blood`, `mcp.blood`, `server.blood`, `ui_html.blood`, `main.blood` | Standalone 7-file **Craft-Anything-in-Blood Engine** (`craft`), pure-Blood **Anti-Slop UI Critic & WCAG 2.1 Design Token Synthesizer** (`ui-audit`, `design-tokens`), unified `full-audit`, standalone HTML & SARIF 2.1.0 reports, 103-tool unified registry across 26 toolsets, MCP 2024-11-05 stdio server, hardened loopback Workbench UI, full CLI |
 
+**Clean-room task-list demo:** [Observe, build and replay a real workflow](docs/behavior-first.md). This opt-in recipe supports one task-list flow. A successful build alone does not prove behavioral parity.
+
 ## Quick Install
 
 **Do I need Ghidra or REA?** No. BloodCraft includes its own pseudo-C lifters for x86_64 (`pseudo-c`) and arm64 (`arm64-pseudo-c`). Both commands work without external reverse-engineering tools. They translate supported instructions into C-like pseudocode, not the original source code.
