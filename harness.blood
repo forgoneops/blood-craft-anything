@@ -123,7 +123,71 @@ pub fn export_universal_skill() -> str {
     ], "\n")
 }
 
-test "harness builds 5-phase bleed/port plans and exports universal SKILL.md" {
+@derive(std.Json, Eq, Show)
+pub struct BleedReport {
+    pub target: str
+    pub verdict: str
+    pub veto_count: u64 = 0
+    pub warn_count: u64 = 0
+    pub format: str = ""
+    pub language: str = ""
+    pub size_bytes: u64 = 0
+    pub poison_risk: str = ""
+    pub shield_score: u64 = 100
+    pub audit_grade: str = ""
+    pub audit_score: u64 = 100
+    pub structs_found: u64 = 0
+    pub functions_found: u64 = 0
+    pub routes_found: u64 = 0
+    pub gates: Vec<blood_craft_anything.council.ExpertGateVerdict> = []
+    pub delegation_briefs: Vec<blood_craft_anything.council.DelegationBrief> = []
+}
+
+/// Unified Headless Terminal Harness (`bleed`):
+/// Merges Shield (poison-scan) + Inspect (full-audit) + Code-Graphing (port-ir) + Expert Council (council)
+/// into a single zero-browser, zero-LLM deterministic execution pass.
+pub fn run_bleed_file(path: str) -> BleedReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read_regular_bounded(path, 16_777_216)?
+    let v = raw.view_of()
+    let ap = blood_craft_anything.anti_poison.scan_anti_poison_bytes(path, v)
+    let fa = blood_craft_anything.full_audit.run_full_audit(path)?
+    let cn = blood_craft_anything.council.run_council_bytes(path, v)
+
+    let lang = blood_craft_anything.port_lang.detect_language(path)
+    let structs_n = 0u64
+    let funcs_n = 0u64
+    let routes_n = 0u64
+    if lang != "unknown" {
+        let opt_src: Option<str> = try std.sys.Fs.read_text(path)
+        if opt_src is .Some(src) {
+            let ir = blood_craft_anything.port_lang.parse_source_to_ir(path, src)
+            structs_n = ir.structs.len()
+            funcs_n = ir.functions.len()
+            routes_n = ir.routes.len()
+        }
+    }
+
+    BleedReport {
+        target: path.clone(),
+        verdict: cn.council_verdict,
+        veto_count: cn.veto_count,
+        warn_count: cn.warn_count,
+        format: fa.format,
+        language: lang,
+        size_bytes: fa.size_bytes,
+        poison_risk: ap.risk_level,
+        shield_score: ap.shield_score,
+        audit_grade: fa.overall_grade,
+        audit_score: fa.overall_score,
+        structs_found: structs_n,
+        functions_found: funcs_n,
+        routes_found: routes_n,
+        gates: cn.deterministic_gates,
+        delegation_briefs: cn.delegation_briefs,
+    }
+}
+
+test "harness builds 5-phase bleed/port plans, runs headless bleed pass, and exports universal SKILL.md" {
     let p1 = build_harness_plan("bleed", "app.bin")
     assert p1.mode == "bleed"
     assert p1.phases.len() == 5
@@ -138,4 +202,13 @@ test "harness builds 5-phase bleed/port plans and exports universal SKILL.md" {
     let sk = export_universal_skill()
     assert sk.contains("name: blood-craft-anything")
     assert sk.contains("clean_room_auditor")
+
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/demo.ts", "export interface Item { id: string }\nexport function getItem(id: string): string { return id }\napp.get(\"/items\", h)\n")?
+        let b = run_bleed_file("/demo.ts")?
+        assert b.verdict == "APPROVED"
+        assert b.language == "typescript"
+        assert b.structs_found == 1 && b.functions_found == 1 && b.routes_found == 1
+        assert b.gates.len() == 4 && b.delegation_briefs.len() == 4
+    }
 }
