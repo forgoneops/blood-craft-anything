@@ -144,6 +144,8 @@ blood-craft-anything full-audit ./target                         # single-pass e
 
 Use `blood-craft-anything report --data-dir DIR > report.md` to render saved findings and citations without starting a server. Substitute `report-html` for standalone HTML or `sarif` for CI. If `investigation.json` is missing, unreadable or malformed, export fails rather than presenting a blank report. Preserve the file and restore a valid backup before continuing.
 
+Exports include only findings whose citations resolve to unique evidence records. Markdown and HTML show coverage and explain omissions. SARIF records `totalFindings` and `omittedMissingOrAmbiguousEvidence` in the run properties. These checks verify references, not the truth of a claim.
+
 Use `--` before filenames that start with `--`. Unknown commands and options exit with status 2. Run `blood-craft-anything --help` for the command list.
 
 ## Under the hood
