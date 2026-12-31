@@ -171,6 +171,12 @@ The first command reports the MP4 movie header duration in milliseconds and the 
 
 The second command exports plain text WebVTT for a compatible player. Supply a JSON array (up to 1 MiB) of single-line notes with `start_ms`, `end_ms` and `text`, in chronological order. Each interval must be nonempty, non-overlapping and within the movie. See `assets/demo-notes.json`. Use a new output path: shell redirection truncates an existing file before validation.
 
+## Review evidence before exporting
+
+In the workbench or `/ledger`, open **Review evidence** to jump to records with missing, duplicated or space-padded IDs, or coverage other than `complete`. The queue appears only when there is something to review. Record numbers refer to the current view. Linked counts include only findings with valid citations and ignore repeated references within one finding.
+
+A coverage warning also appears on each affected finding. It does not change report eligibility or certify the source. Check the original scope before relying on an absence claim. The queue is read-only and does not change the saved investigation.
+
 ## Read-only investigation
 
 Open `/ledger` on the local workbench server or choose **Read-only view** in Investigation. Follow **Sources** to an evidence record and **Cited by** back to any finding that cites it. The page uses no JavaScript. Refresh to see changes. Links refer to positions in the current snapshot, not permanent record IDs. This view does not change server permissions.

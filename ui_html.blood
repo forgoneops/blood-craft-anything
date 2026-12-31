@@ -18,6 +18,9 @@ pub fn ledger_html(st: blood_craft_anything.evidence.InvestigationState) -> str 
 priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, deep: bool, tools: Vec<blood_craft_anything.engine.ToolsetInfo>, reader: bool) -> str {
     let selected = blood_craft_anything.evidence.select_findings(st)
     let backlinks = Map.new<u64, Vec<u64>>()
+    let review = std.bytes.Bytes.new()
+    let flagged: u64 = 0
+    let affected: u64 = 0
     let rows = std.bytes.Bytes.new()
     if st.findings.is_empty() {
         rows.push_str(item("No findings yet", "", "Choose an evidence ID and enter a statement to record a finding."))
@@ -40,6 +43,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
         let idx = selected.rows[selected.rows.len() - 1 - i]
         let row = st.findings[idx]
         let seen = Set.new<u64>()
+        let limited: u64 = 0
         rows.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"finding-$idx\">")
         let kind = std.text.show(row.kind).replace("ClaimKind.", "")
         rows.push_str(item(row.id, kind, row.statement))
@@ -48,6 +52,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
             if selected.positions.lookup(id) is .Some(pos) {
                 if seen.contains(pos) { continue }
                 let _ = seen.insert(pos)
+                if st.evidence[pos].coverage != "complete" { limited += 1 }
                 let refs: Vec<u64> = backlinks.remove(pos) ?? []
                 refs.push(idx)
                 backlinks.insert(pos, move refs)
@@ -55,7 +60,12 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
                 rows.push_str("<a href=\"#record-$pos\">$label</a>")
             }
         }
-        rows.push_str("</div></article>")
+        rows.push_str("</div>")
+        if limited > 0 {
+            affected += 1
+            rows.push_str("<p class=\"review-note\">Check coverage · Sources not marked complete: $limited. This finding remains in reports.</p>")
+        }
+        rows.push_str("</article>")
     }
     let ev = std.bytes.Bytes.new()
     if st.evidence.is_empty() {
@@ -68,6 +78,20 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
         let kind = std.text.show(e.kind).replace("ClaimKind.", "")
         let unique = !selected.ambiguous.contains(e.id) && !e.id.trim().is_empty()
         let label = if unique { kind.clone() } else { "${kind} · Check ID" }
+        let reason: Vec<str> = []
+        if e.id.trim().is_empty() { reason.push("Missing ID") }
+        else if !unique { reason.push("Duplicate ID") }
+        else if e.id != e.id.trim() { reason.push("Outer whitespace in ID") }
+        if e.coverage != "complete" {
+            if e.coverage.trim().is_empty() { reason.push("Unknown coverage") }
+            else { reason.push("Check coverage") }
+        }
+        let issues = std.text.join(reason, " · ")
+        if !reason.is_empty() {
+            flagged += 1
+            let count = if backlinks.get_view(pos) is .Some(refs) { refs.len() } else { 0 }
+            review.push_str("<li><a href=\"#record-$pos\">Record ${pos + 1}</a> · $issues · Linked findings: $count</li>")
+        }
         if !reader && unique && e.id == e.id.trim() {
             let id = blood_craft_anything.report_html.esc_html(e.id)
             let source = blood_craft_anything.report_html.esc_html(e.source_tool)
@@ -75,6 +99,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
         }
         ev.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"record-$pos\">")
         ev.push_str(item("${e.id} · $label", e.source_tool, "${e.summary} (coverage: ${e.coverage})"))
+        if !reason.is_empty() { ev.push_str("<p class=\"review-note\">$issues</p>") }
         if backlinks.remove(pos) is .Some(refs) {
             ev.push_str("<div class=\"citations\">Cited by:")
             for idx in refs {
@@ -88,7 +113,12 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
     ev.push_str("<datalist id=\"evidence-options\">")
     ev.push_str(choices.to_str() ?? "")
     ev.push_str("</datalist>")
-    let evidence = ev.to_str() ?? ""
+    let evidence = ""
+    if flagged > 0 {
+        let links = review.to_str() ?? ""
+        evidence.push("<details class=\"review-queue\"><summary>Review evidence · $flagged flagged</summary><p>Findings citing sources not marked complete: $affected. Coverage describes scope, not accuracy. Only findings with valid citations are counted.</p><ul>$links</ul></details>")
+    }
+    evidence.push(ev.to_str() ?? "")
     let findings = rows.to_str() ?? ""
     if reader {
         let head = page_head().replace("Workbench", "Investigation")
@@ -114,6 +144,22 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
     let parts = page.replace("MODE: CLEAN ROOM", "MODE: $mode").replace("ENABLE DEEP MODE", action).replace("class=\"dot\" id=\"modeDot\"", "class=\"$dot\" id=\"modeDot\"").replace("id=\"modeBadge\"", "id=\"modeBadge\" data-deep=\"$deep\"").replace("id=\"toolsetCount\">", "id=\"toolsetCount\">(${tools.len()})").split("<!--ledger-->")
     let catalog = cards.to_str() ?? ""
     "${parts[0]}$evidence${parts[1]}$findings${parts[2]}$catalog${parts[3]}"
+}
+
+test "review counts each record and finding once without changing report eligibility" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    assert !ledger_html(st).contains("Review evidence ·")
+    for id in ["source", "other", "dup", "dup", " "] {
+        st.evidence.push(blood_craft_anything.evidence.EvidenceRecord { id: id.clone(), source_tool: "note", summary: "Example", coverage: "partial" })
+    }
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "ok", statement: "Visible", evidence_ids: ["source", "source", "other"] })
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "excluded", statement: "Hidden", evidence_ids: ["source", "dup"] })
+    let page = ledger_html(st)
+    assert page.contains("Review evidence · 5 flagged") && page.contains("Missing ID · Check coverage")
+    assert page.contains("Findings citing sources not marked complete: 1.")
+    assert page.contains("Sources not marked complete: 2.")
+    assert page.contains("#record-0\">Record 1</a> · Check coverage · Linked findings: 1")
+    assert page.contains("id=\"finding-0\"") && !page.contains("id=\"finding-1\"")
 }
 
 test "ledger links only unique sources and identifies excluded references" {
@@ -318,6 +364,11 @@ button.ghost:hover, a.ghost:hover { border-color: var(--rim-red); color: var(--b
 a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
 .item, .citations { overflow-wrap:anywhere; min-width:0; }
 .evidence-row { scroll-margin-block:5rem; }
+.review-note, .review-queue summary { color:var(--blush); font-weight:600; }
+.review-queue { margin-block:12px; line-height:1.55; overflow-wrap:anywhere; }
+.review-queue summary { cursor:pointer; padding-block:8px; }
+.review-queue ul { padding-inline-start:20px; max-height:16rem; overflow:auto; }
+.review-queue li { margin-block:8px; }
 .evidence-row:target, .evidence-row:focus-visible { outline:2px solid var(--blush); outline-offset:3px; }
 .citations { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; color:var(--mut); font:12px var(--mono); }
 .citations a, .citation-review summary { color:var(--blush); cursor:pointer; padding:6px; }
