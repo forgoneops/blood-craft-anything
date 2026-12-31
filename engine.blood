@@ -1595,7 +1595,7 @@ test "engine enforces clean room, dispatches triage -> evidence -> finding, and 
     provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Env.Empty } {
         std.sys.write_text("/sample.bin", "https://endpoint.test/api\nhello_world\n")?
         let pol = blood_craft_anything.clean_room.default_policy()
-        let eng = init_engine("/bca-data", pol, true)?
+        let eng = init_engine("", pol, true)?
 
         // Clean room refuses deep inspection by default
         let blocked = dispatch(mut eng, "core_target_open", r#"{"path":"/sample.bin"}"#, 10)
@@ -1608,5 +1608,7 @@ test "engine enforces clean room, dispatches triage -> evidence -> finding, and 
 
         let find_res = dispatch(mut eng, "core_finding_record", r#"{"statement":"Verified endpoint","kind":"Observed","evidence_ids":["ev-2"]}"#, 30)
         assert find_res.ok
+        let reopened = init_engine("", pol, true)?
+        assert reopened.investigation.findings.len() == 1
     }
 }
