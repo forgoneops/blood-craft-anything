@@ -55,10 +55,7 @@ priv fn run_bb_cmd(sub: str, url: str) -> WebBloodJsonReport needs { std.sys.Pro
     if !blood_craft_anything.blood_browser.is_valid_http_url(u) {
         return WebBloodJsonReport { url: u, command: sub.clone(), ok: false, payload: "invalid_url" }
     }
-    let bin = if std.sys.Env.var("HOME") is .Some(home) {
-        let c = std.path.join(home, ".local/bin/blood-browser")
-        if (std.sys.Fs.exists(c) catch { std.sys.IoError { .. } => false }) { c } else { "blood-browser" }
-    } else { "blood-browser" }
+    let bin = blood_craft_anything.blood_browser.find_blood_browser_bin()
     let cmd = std.sys.Command {
         program: bin,
         args: [sub.clone(), u.clone()],

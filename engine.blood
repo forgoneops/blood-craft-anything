@@ -148,7 +148,7 @@ pub fn init_engine(
     policy: blood_craft_anything.clean_room.PolicyConfig,
     enable_all: bool,
 ) -> EngineState needs { std.sys.Fs } fails { std.sys.IoError } {
-    let sp = std.path.join(data_dir, "investigation.json")
+    let sp = std.path.join_in(std.path.host_flavor(), data_dir, "investigation.json")
     let inv = blood_craft_anything.evidence.load_or_init(sp)?
     let ts = Set.new<str>()
     let _ = ts.insert("core")

@@ -32,9 +32,12 @@ pub fn check_path_boundary(root: str, target_path: str) -> PolicyDecision {
     }
     let r = root.trim()
     if !r.is_empty() {
-        let norm_p = std.path.normalize(p)
-        let norm_r = std.path.normalize(r)
-        if !norm_p.starts_with(norm_r) {
+        let flavor = std.path.host_flavor()
+        let norm_p = std.path.normalize_in(flavor, p)
+        let norm_r = std.path.normalize_in(flavor, r)
+        let sep = if std.os.windows() { "\\" } else { "/" }
+        let prefix = if norm_r.ends_with(sep) { norm_r.clone() } else { "${norm_r}${sep}" }
+        if norm_p != norm_r && !norm_p.starts_with(prefix) {
             return PolicyDecision {
                 allowed: false,
                 code: "outside_root",

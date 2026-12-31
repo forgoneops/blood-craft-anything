@@ -33,7 +33,7 @@ pub fn audit_directory(root_dir: str, max_files: u64) -> BatchAuditReport needs 
         if rows.len() >= cap { break }
         let name = ent.name
         if name.starts_with(".") { continue }
-        let full = std.path.join(root_dir, name)
+        let full = std.path.join_in(std.path.host_flavor(), root_dir, name)
         let raw = match (try std.sys.Fs.read_regular_bounded(full, 8_388_608)) {
             .Ok(b) => b
             .Err(_) => continue

@@ -56,9 +56,17 @@ priv fn escape_blood_str(s: str) -> str {
     out.to_str() ?? ""
 }
 
-priv fn find_blood_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+pub fn find_blood_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.os.windows() {
+        let local = std.sys.Env.var("LOCALAPPDATA") ?? ""
+        if !local.is_empty() {
+            let exe = std.path.join_in(.Windows, local, r"Programs\Blood\bin\blood.exe")
+            if (std.sys.Fs.exists(exe) ?? false) { return exe }
+        }
+        return "blood.exe"
+    }
     if std.sys.Env.var("HOME") is .Some(home) {
-        let cand = std.path.join(home, ".blood/bin/blood")
+        let cand = std.path.join_in(std.path.host_flavor(), home, ".blood/bin/blood")
         let ex = std.sys.Fs.exists(cand) catch { std.sys.IoError { .. } => false }
         if ex { return cand }
     }
@@ -142,11 +150,11 @@ pub fn scaffold_and_build_blood(
     }
     let spec_md = spec_out.to_str() ?? ""
 
-    let p_pkg = std.path.join(out_dir, "package.blood")
-    let p_spec_b = std.path.join(out_dir, "spec.blood")
-    let p_main = std.path.join(out_dir, "main.blood")
-    let p_spec = std.path.join(out_dir, "SPEC.md")
-    let p_gi = std.path.join(out_dir, ".gitignore")
+    let p_pkg = std.path.join_in(std.path.host_flavor(), out_dir, "package.blood")
+    let p_spec_b = std.path.join_in(std.path.host_flavor(), out_dir, "spec.blood")
+    let p_main = std.path.join_in(std.path.host_flavor(), out_dir, "main.blood")
+    let p_spec = std.path.join_in(std.path.host_flavor(), out_dir, "SPEC.md")
+    let p_gi = std.path.join_in(std.path.host_flavor(), out_dir, ".gitignore")
     let b_pkg = std.bytes.of_str(pkg_blood)
     let b_spec_b = std.bytes.of_str(spec_blood)
     let b_main = std.bytes.of_str(main_blood)
@@ -168,7 +176,8 @@ pub fn scaffold_and_build_blood(
         std.sys.IoError { .. } => return BuildBloodResult { ok: false, project_name: pkg, out_dir, build_log: "write_gitignore_failed" }
     }
 
-    let bin_path = std.path.join(out_dir, pkg)
+    let exe_name = if std.os.windows() { "${pkg}.exe" } else { pkg.clone() }
+    let bin_path = std.path.join_in(std.path.host_flavor(), out_dir, exe_name)
     if !req.run_build {
         return BuildBloodResult {
             ok: true,
@@ -201,7 +210,7 @@ pub fn scaffold_and_build_blood(
     let (chk_ok, chk_log) = run_blood_step(blood_bin, ["check"], out_dir)
     let (lnt_ok, lnt_log) = if chk_ok { run_blood_step(blood_bin, ["lint"], out_dir) } else { (false, "skipped") }
     let (tst_ok, tst_log) = if chk_ok { run_blood_step(blood_bin, ["test"], out_dir) } else { (false, "skipped") }
-    let (bld_ok, bld_log) = if tst_ok { run_blood_step(blood_bin, ["build", "-o", bin_path.clone()], out_dir) } else { (false, "skipped") }
+    let (bld_ok, bld_log) = if tst_ok { run_blood_step(blood_bin, ["build", "-o", exe_name.clone()], out_dir) } else { (false, "skipped") }
 
     let parity: u64 = if bld_ok {
         match (try blood_craft_anything.analysis.rebuild_check(req.target_path, bin_path)) {

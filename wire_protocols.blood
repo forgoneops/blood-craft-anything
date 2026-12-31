@@ -97,8 +97,9 @@ pub fn decode_protobuf_file(path: str) -> ProtoDecodeReport needs { std.sys.Fs }
 /// Pure-Blood `.git` directory forensic inspector (zero `git` binary, zero FFI):
 /// reads `HEAD`, `config` remotes (flagging leaked tokens in URLs), and `refs/heads`.
 pub fn inspect_dotgit_dir(root_dir: str) -> GitForensicsReport needs { std.sys.Fs } {
-    let gd = if root_dir.ends_with(".git") { root_dir.clone() } else { std.path.join(root_dir, ".git") }
-    let head_p = std.path.join(gd, "HEAD")
+    let flavor = std.path.host_flavor()
+    let gd = if root_dir.ends_with(".git") { root_dir.clone() } else { std.path.join_in(flavor, root_dir, ".git") }
+    let head_p = std.path.join_in(flavor, gd, "HEAD")
     let has_head = std.sys.Fs.exists(head_p) catch { std.sys.IoError { .. } => false }
     if !has_head {
         return GitForensicsReport { root_dir: root_dir.clone(), has_dotgit: false }
@@ -109,7 +110,7 @@ pub fn inspect_dotgit_dir(root_dir: str) -> GitForensicsReport needs { std.sys.F
     }
     let remotes: Vec<str> = []
     let leaked = false
-    let cfg_p = std.path.join(gd, "config")
+    let cfg_p = std.path.join_in(flavor, gd, "config")
     if (try std.sys.Fs.read_regular_bounded(cfg_p, 65536)) is .Ok(cb) {
         let txt = cb.to_str() ?? ""
         for line in txt.lines() {
@@ -125,7 +126,7 @@ pub fn inspect_dotgit_dir(root_dir: str) -> GitForensicsReport needs { std.sys.F
         }
     }
     let branches: Vec<str> = []
-    let heads_dir = std.path.join(gd, "refs/heads")
+    let heads_dir = std.path.join_in(flavor, std.path.join_in(flavor, gd, "refs"), "heads")
     if (try std.sys.Fs.list(heads_dir)) is .Ok(ents) {
         for e in ents {
             if branches.len() < 30 { branches.push(e.name.clone()) }

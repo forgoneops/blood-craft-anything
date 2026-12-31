@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Build Linux x86_64, macOS arm64 and Windows x86_64 binaries natively. Cross-build Intel macOS on Apple Silicon and run it on Intel before uploading a single release with shared checksums.
+- Verify the selected download in both installers. Install on Windows with PowerShell and store app data under LocalAppData, with a user profile fallback.
+- Resolve generated binaries from the project directory and use native path separators.
 - **Adversarial-Target Shield v2 & Always-On MCP Quarantine (`anti_poison.blood`, `mcp.blood`, 50/50 tests)**:
   - Expanded `poison-scan` with full counter-poisoning coverage and a deterministic `shield_score` (0-100).
   - Wired always-on untrusted-output sanitization and quarantine framing directly into MCP `tools/call` and `resources/read`, enforcing a hard 64 KiB token-bomb cap and passive-evidence boundaries while leaving clean JSON payloads untouched.

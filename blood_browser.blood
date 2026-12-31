@@ -32,9 +32,17 @@ pub fn is_valid_http_url(url: str) -> bool {
     (u.starts_with("http://") || u.starts_with("https://")) && !u.contains(" ") && !u.contains("\n")
 }
 
-priv fn find_blood_browser_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+pub fn find_blood_browser_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.os.windows() {
+        let local = std.sys.Env.var("LOCALAPPDATA") ?? ""
+        if !local.is_empty() {
+            let exe = std.path.join_in(.Windows, local, r"blood-browser\bin\blood-browser.exe")
+            if (std.sys.Fs.exists(exe) ?? false) { return exe }
+        }
+        return "blood-browser.exe"
+    }
     if std.sys.Env.var("HOME") is .Some(home) {
-        let cand = std.path.join(home, ".local/bin/blood-browser")
+        let cand = std.path.join_in(std.path.host_flavor(), home, ".local/bin/blood-browser")
         let ex = std.sys.Fs.exists(cand) catch { std.sys.IoError { .. } => false }
         if ex { return cand }
     }

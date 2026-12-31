@@ -152,15 +152,25 @@ A single **4.5 MB native ELF64 binary** written in [Blood v0.0.26](https://blood
 | **L2 Security & Oracle** | `clean_room.blood`, `oracle_harden.blood`, `security_checksec.blood` | Default-on Clean Room + `--read-root` boundary, differential `oracle_diff`, `reaproof` leak grader, pure-Blood ELF64 **`checksec`**, PEM/DER/Authenticode/Apple CodeSign detector |
 | **L3–L6 Synthesis, UI Critic & MCP** | `craft_synth.blood`, `ui_craft_critic.blood`, `builder.blood`, `full_audit.blood`, `report_html.blood`, `engine.blood`, `mcp.blood`, `server.blood`, `ui_html.blood`, `main.blood` | Standalone 7-file **Craft-Anything-in-Blood Engine** (`craft`), pure-Blood **Anti-Slop UI Critic & WCAG 2.1 Design Token Synthesizer** (`ui-audit`, `design-tokens`), unified `full-audit`, standalone HTML & SARIF 2.1.0 reports, 103-tool unified registry across 26 toolsets, MCP 2024-11-05 stdio server, hardened loopback Workbench UI, full CLI |
 
-## Get started
+## Quick Install
 
-One-line installer (installs Blood if needed and builds natively into `~/.local/bin/blood-craft-anything`):
+Linux x86_64 and macOS 15+ (Apple Silicon or Intel):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/forgoneops/blood-craft-anything/main/install.sh | sh
 ```
 
-Or build manually (requires [Blood](https://blood-lang.org/) **v0.0.26**):
+Windows x86_64 (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/forgoneops/blood-craft-anything/main/install.ps1 | iex
+```
+
+Both installers check the selected binary against `SHA256SUMS.txt` and run `blood-craft-anything doctor`. Windows adds `%LOCALAPPDATA%\blood-craft-anything\bin` to your user PATH. On Linux and macOS, add `~/.local/bin` to PATH if needed.
+
+These commands need a release with the matching asset. If the download fails, the shell installer tries a source build with Git and Clang on supported Blood hosts. Use `BUILD_FROM_SOURCE=1` to skip the binary. Intel Mac builds come from Apple Silicon via `blood build --target x86_64-apple-darwin`. Windows and Intel Macs need a published binary for one-line installation.
+
+Build manually with [Blood](https://blood-lang.org/) **v0.0.28**:
 
 ```sh
 git clone https://github.com/forgoneops/blood-craft-anything && cd blood-craft-anything

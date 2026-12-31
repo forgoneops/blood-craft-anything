@@ -67,15 +67,6 @@ priv fn str_vec_literal(items: Vec<str>, max_n: u64) -> str {
     out.to_str() ?? ""
 }
 
-priv fn find_blood_bin() -> str needs { std.sys.Env, std.sys.Fs } {
-    if std.sys.Env.var("HOME") is .Some(home) {
-        let cand = std.path.join(home, ".blood/bin/blood")
-        let ex = std.sys.Fs.exists(cand) catch { std.sys.IoError { .. } => false }
-        if ex { return cand }
-    }
-    "blood"
-}
-
 priv fn run_cmd(prog: str, args: Vec<str>, cwd: str) -> (bool, str) needs { std.sys.Process } {
     let cmd = std.sys.Command {
         program: prog.clone(),
@@ -218,7 +209,7 @@ pub fn craft_anything_in_blood(
     ]
     let generated: Vec<str> = []
     for (fname, content) in files {
-        let fp = std.path.join(out_dir, fname)
+        let fp = std.path.join_in(std.path.host_flavor(), out_dir, fname)
         let bytes = std.bytes.of_str(content)
         std.sys.Fs.write_atomic(fp, bytes.view_of()) catch {
             std.sys.IoError { .. } => return CraftAnythingResult { ok: false, project_name: pkg, out_dir, blueprint_kind: bp.kind, build_log: "write_failed:${fname}" }
@@ -226,7 +217,8 @@ pub fn craft_anything_in_blood(
         generated.push(fname.clone())
     }
 
-    let bin_path = std.path.join(out_dir, pkg)
+    let exe_name = if std.os.windows() { "${pkg}.exe" } else { pkg.clone() }
+    let bin_path = std.path.join_in(std.path.host_flavor(), out_dir, exe_name)
     if !req.run_build {
         return CraftAnythingResult {
             ok: true,
@@ -240,7 +232,7 @@ pub fn craft_anything_in_blood(
         }
     }
 
-    let blood_bin = find_blood_bin()
+    let blood_bin = blood_craft_anything.builder.find_blood_bin()
     let agent_log = ""
     let ag = std.text.ascii_lower_str(req.agent_cli.trim())
     if ag == "claude" || ag == "codex" || ag == "grok" {
@@ -257,7 +249,7 @@ pub fn craft_anything_in_blood(
     let (chk_ok, chk_log) = run_cmd(blood_bin, ["check"], out_dir)
     let (lnt_ok, lnt_log) = if chk_ok { run_cmd(blood_bin, ["lint"], out_dir) } else { (false, "skipped") }
     let (tst_ok, tst_log) = if chk_ok { run_cmd(blood_bin, ["test"], out_dir) } else { (false, "skipped") }
-    let (bld_ok, bld_log) = if tst_ok { run_cmd(blood_bin, ["build", "-o", bin_path.clone()], out_dir) } else { (false, "skipped") }
+    let (bld_ok, bld_log) = if tst_ok { run_cmd(blood_bin, ["build", "-o", exe_name.clone()], out_dir) } else { (false, "skipped") }
 
     let cs_g = if bld_ok {
         match (try blood_craft_anything.security_checksec.checksec_elf64_file(bin_path)) {

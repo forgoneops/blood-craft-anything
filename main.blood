@@ -15,14 +15,38 @@ priv struct CliConfig {
     arg2: str
 }
 
-priv fn default_data_dir() -> str needs { std.sys.Env } {
-    if std.sys.Env.var("XDG_DATA_HOME") is .Some(xdg) {
-        if !xdg.is_empty() { return std.path.join(xdg, "blood-craft-anything") }
+priv struct DataRoots {
+    xdg: str = ""
+    home: str = ""
+    local: str = ""
+    profile: str = ""
+}
+
+priv fn data_path(flavor: std.path.PathFlavor, roots: DataRoots) -> str {
+    let app = "blood-craft-anything"
+    if !roots.xdg.is_empty() { return std.path.join_in(flavor, roots.xdg, app) }
+    if !roots.local.is_empty() { return std.path.join_in(flavor, roots.local, app) }
+    if !roots.profile.is_empty() {
+        let base = std.path.join_in(flavor, roots.profile, "AppData")
+        return std.path.join_in(flavor, std.path.join_in(flavor, base, "Local"), app)
     }
-    if std.sys.Env.var("HOME") is .Some(home) {
-        if !home.is_empty() { return std.path.join(home, ".local/share/blood-craft-anything") }
-    }
+    if !roots.home.is_empty() { return std.path.join_in(flavor, roots.home, ".local/share/blood-craft-anything") }
     ".blood-craft-anything-data"
+}
+
+priv fn default_data_dir() -> str needs { std.sys.Env } {
+    data_path(std.path.host_flavor(), DataRoots {
+        xdg: std.sys.Env.var("XDG_DATA_HOME") ?? "",
+        home: std.sys.Env.var("HOME") ?? "",
+        local: std.sys.Env.var("LOCALAPPDATA") ?? "",
+        profile: std.sys.Env.var("USERPROFILE") ?? "",
+    })
+}
+
+test "Windows data roots prefer LocalAppData and fall back to the profile" {
+    assert data_path(.Windows, DataRoots { local: r"D:\Local", profile: r"C:\User" }) == r"D:\Local\blood-craft-anything"
+    assert data_path(.Windows, DataRoots { profile: r"C:\User" }) == r"C:\User\AppData\Local\blood-craft-anything"
+    assert data_path(.Posix, DataRoots { xdg: "/data", home: "/home" }) == "/data/blood-craft-anything"
 }
 
 priv struct CliError {

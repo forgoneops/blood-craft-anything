@@ -103,9 +103,11 @@ pub fn extract_iocs_file(path: str) -> IocReport needs { std.sys.Fs } fails { st
 
 priv fn probe_bin(bin: str) -> ReEngineProbe needs { std.sys.Env, std.sys.Fs } {
     let raw = std.sys.Env.var("PATH") ?? ""
-    for dir in raw.split(":") {
+    let separator = if std.os.windows() { ";" } else { ":" }
+    let filename = if std.os.windows() { "${bin}.exe" } else { bin.clone() }
+    for dir in raw.split(separator) {
         if dir.is_empty() { continue }
-        let full = std.path.join(dir, bin)
+        let full = std.path.join_in(std.path.host_flavor(), dir, filename)
         let ok = std.sys.Fs.exists(full) catch { std.sys.IoError { .. } => false }
         if ok { return ReEngineProbe { name: bin.clone(), found: true, path: full } }
     }
