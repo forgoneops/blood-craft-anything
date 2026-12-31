@@ -64,7 +64,7 @@ priv fn inspect(b: [u8]) -> Option<Movie> {
 }
 
 @derive(std.Json)
-priv struct Note {
+pub struct Note {
     pub start_ms: u64
     pub end_ms: u64
     pub text: str
@@ -72,11 +72,11 @@ priv struct Note {
 
 priv fn pad(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
-priv fn stamp(ms: u64) -> str {
+pub fn stamp(ms: u64) -> str {
     "${pad(ms / 3600000)}:${pad(ms / 60000 % 60)}:${pad(ms / 1000 % 60)}.${ms / 100 % 10}${pad(ms % 100)}"
 }
 
-priv fn cues(text: str, duration: u64) -> str {
+pub fn cues(text: str, duration: u64) -> str {
     let .Ok(notes) = try std.json.decode<Vec<Note>>(text) else { return "" }
     if notes.is_empty() { return "" }
     let out = std.bytes.Bytes.new()

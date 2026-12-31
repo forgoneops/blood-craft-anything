@@ -45,7 +45,7 @@ priv fn is_loopback_origin(origin: str) -> bool {
     o.starts_with("http://127.0.0.1") || o.starts_with("http://localhost") || o.starts_with("http://[::1]")
 }
 
-priv fn check_guards(req: http.Request) -> Option<http.Response> {
+pub fn check_guards(req: http.Request) -> Option<http.Response> {
     if req.header("host") is .Some(host) {
         if !is_loopback_host(host) {
             return .Some(harden(http.Response.error_json(403, "host_forbidden", "Loopback host required")))
@@ -77,6 +77,8 @@ pub layer CraftApp(
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", 0)?
         b.add(.Get, "/ledger", 8)?
+        b.add(.Get, "/reel/workspace", 25)?
+        blood_craft_anything.reel.routes_for_editor(mut b)?
         b.add(.Get, "/api/health", 1)?
         b.add(.Get, "/api/investigation", 2)?
         b.add(.Post, "/api/tool", 3)?
@@ -96,6 +98,11 @@ pub layer CraftApp(
                 })
                 harden(http.Response.text(200, move page).with_content_type("text/html; charset=utf-8"))
             }
+            25 => {
+                let dir = std.sync.Shared.with_mutex(state, { st => st.data_dir.clone() })
+                harden(blood_craft_anything.reel.workspace(dir))
+            }
+            20 | 21 | 22 | 23 | 24 => harden(blood_craft_anything.reel.respond(req, true))
             8 => {
                 let page = std.sync.Shared.with_mutex(state, { st =>
                     blood_craft_anything.ui_html.ledger_html(st.investigation)
