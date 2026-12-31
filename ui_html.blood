@@ -386,16 +386,17 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
 .map-grid section:first-child article { border-color:var(--blush); }
 .map-grid section:last-child article { border-color:#c3a9ed; }
 .network { text-align:center; margin-bottom:22px; min-width:0; }
-.network input { width:auto; accent-color:var(--blush); }
-.network label { display:inline-block; padding:8px; cursor:pointer; }
-.network .plot { overflow-x:auto; margin:12px auto; }
-.network svg { display:block; margin:auto; max-width:none; }
-.network a { color:#82cabb; }
-.network a.from-f { color:#ff928a; }
-.network a.from-h { color:#c3a9ed; }
-.network rect { fill:#19191d; stroke:currentColor; }
-.network text { fill:#fafafa; font:600 14px monospace; text-anchor:middle; }
-.network a:hover rect, .network a:focus-visible rect { stroke-width:3; fill:#38343b; }
+.network input { width:auto; vertical-align:middle; accent-color:var(--blush); }
+.network label { display:inline-block; padding:10px 6px; min-height:44px; cursor:pointer; vertical-align:middle; }
+.network input:checked + label { color:var(--blush); text-decoration:underline; text-underline-offset:5px; }
+.network .plot { position:relative; width:100%; max-width:720px; margin:12px auto; }
+.network svg { display:block; width:100%; pointer-events:none; }
+.network .plot a { position:absolute; width:24%; height:44px; line-height:42px; border:1px solid; border-radius:8px; background:#19191d; font-family:monospace; font-weight:600; text-decoration:none; }
+.network a.source { left:38%; color:#82cabb; }
+.network a.from-f { left:3%; color:#ff928a; }
+.network a.from-h { left:73%; color:#c3a9ed; }
+.network a:hover, .network a:focus-visible { outline:2px solid currentColor; background:#38343b; }
+@media (max-width:480px) { .reader .network { padding:10px; } .network label { font-size:12px; padding-inline:4px; } }
 #only-f:checked ~ .plot .from-h, #only-h:checked ~ .plot .from-f { display:none; }
 .map-grid article:target { outline:2px solid var(--blush); outline-offset:3px; }
 .map-grid a, .map-grid .issue { display:inline-block; padding:6px 9px; margin:4px 4px 0 0; background:var(--elevated); border-radius:5px; }

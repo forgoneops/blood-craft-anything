@@ -30,20 +30,20 @@ priv fn add_edge(mut view: Preview, key: str, pos: u64) {
         if view.left.len() >= 10 && !view.left.contains(key) { return }
         let y = place(mut view.left, key)
         let end = place(mut view.middle, source)
-        view.paths.push_str("<path class=\"from-f\" stroke=\"#ff928a\" d=\"M 134 $y C 218 $y 218 $end 302 $end\"/>")
+        view.paths.push_str("<path class=\"from-f\" stroke=\"#ff928a\" d=\"M 108 $y C 234 $y 234 $end 360 $end\"/>")
     } else {
         if view.right.len() >= 10 && !view.right.contains(key) { return }
         let y = place(mut view.right, key)
         let end = place(mut view.middle, source)
-        view.paths.push_str("<path class=\"from-h\" stroke=\"#c3a9ed\" d=\"M 586 $y C 502 $y 502 $end 418 $end\"/>")
+        view.paths.push_str("<path class=\"from-h\" stroke=\"#c3a9ed\" d=\"M 612 $y C 486 $y 486 $end 360 $end\"/>")
     }
     view.count += 1
 }
 
-priv fn nodes(mut out: std.bytes.Bytes, column: Map<str, u64>, x: u64, kind: str) {
+priv fn nodes(mut out: std.bytes.Bytes, column: Map<str, u64>, kind: str) {
     for key in column.keys_view() {
         let y = column.lookup(key) ?? 24
-        out.push_str("<a class=\"$kind\" href=\"#$key\" aria-label=\"Open $key\"><rect x=\"$x\" y=\"${y - 16}\" width=\"116\" height=\"32\" rx=\"8\"/><text x=\"${x + 58}\" y=\"${y + 5}\">$key</text></a>")
+        out.push_str("<a class=\"$kind\" href=\"#$key\" style=\"top:${y - 22}px\" aria-label=\"Open $key\">$key</a>")
     }
 }
 
@@ -56,13 +56,14 @@ priv fn diagram(view: Preview, total: u64) -> str {
     if !view.left.is_empty() && !view.right.is_empty() {
         out.push_str(r#"<input type="radio" name="edges" id="all-edges" checked><label for="all-edges">All links</label><input type="radio" name="edges" id="only-f"><label for="only-f">Findings</label><input type="radio" name="edges" id="only-h"><label for="only-h">Hypotheses</label>"#)
     }
-    out.push_str("<div class=\"plot\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 $height\" width=\"720\" height=\"$height\" aria-label=\"Findings, evidence and hypotheses\"><g fill=\"none\" stroke-width=\"2\">")
+    // Scale only the paths. HTML links keep their text size and touch height on narrow screens.
+    out.push_str("<div class=\"plot\" style=\"height:${height}px\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 $height\" preserveAspectRatio=\"none\" width=\"100%\" height=\"$height\" aria-hidden=\"true\"><g fill=\"none\" stroke-width=\"2\">")
     out.push_str(view.paths.to_str() ?? "")
-    out.push_str("</g>")
-    nodes(mut out, view.left, 18, "from-f")
-    nodes(mut out, view.middle, 302, "source")
-    nodes(mut out, view.right, 586, "from-h")
-    out.push_str("</svg></div><small>F · Finding &nbsp; E · Evidence &nbsp; H · Hypothesis</small></section>")
+    out.push_str("</g></svg>")
+    nodes(mut out, view.left, "from-f")
+    nodes(mut out, view.middle, "source")
+    nodes(mut out, view.right, "from-h")
+    out.push_str("</div><small>F · Finding &nbsp; E · Evidence &nbsp; H · Hypothesis</small></section>")
     out.to_str() ?? ""
 }
 
@@ -136,14 +137,14 @@ pub fn render(st: blood_craft_anything.evidence.InvestigationState) -> str {
         sources.push_str("<a href=\"/ledger#record-$i\">Ledger</a></article>")
     }
     let html = std.bytes.Bytes.new()
-    html.push_str(r#"<main class="reader"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a><a href="/map">Refresh</a></nav><h1>Evidence map</h1>"#)
+    html.push_str(r#"<main class="reader" id="map-top"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a><a href="/map">Refresh</a></nav><h1>Evidence map</h1>"#)
     html.push_str("<p>${graph.edges} connections · Follow a numbered link to highlight a related record. A link indicates a citation, not confirmation.</p>")
     html.push_str(diagram(graph.preview, graph.edges))
     html.push_str("<div class=\"map-grid\">")
     html.push_str(column("Findings", st.findings.len(), findings))
     html.push_str(column("Evidence", st.evidence.len(), sources))
     html.push_str(column("Hypotheses", st.hypotheses.len(), hypotheses))
-    html.push_str("</div><a href=\"/map\">Back to map</a></main>")
+    html.push_str("</div><a href=\"#map-top\">Back to map</a></main>")
     html.to_str() ?? ""
 }
 
