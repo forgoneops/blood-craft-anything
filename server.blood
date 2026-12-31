@@ -87,6 +87,7 @@ pub layer CraftApp(
         b.add(.Get, "/api/report", 5)?
         b.add(.Get, "/api/report.sarif", 6)?
         b.add(.Get, "/api/report.html", 7)?
+        b.add(.Get, "/api/report-summary", 11)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -140,6 +141,12 @@ pub layer CraftApp(
                     st.policy.deep_mode = body.deep_mode
                     harden(http.Response.json(200, HealthResponse { ok: true, engine: "blood-craft-anything", version: blood_craft_anything.BUILD_LABEL, deep_mode: st.policy.deep_mode }))
                 })
+            }
+            11 => {
+                let summary = std.sync.Shared.with_mutex(state, { st =>
+                    blood_craft_anything.evidence.render_summary(st.investigation)
+                })
+                harden(http.Response.text(200, move summary).with_content_type("text/plain; charset=utf-8"))
             }
             5 => {
                 let md = std.sync.Shared.with_mutex(state, { st =>
