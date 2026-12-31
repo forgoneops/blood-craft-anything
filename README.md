@@ -183,6 +183,10 @@ Exports include only findings whose citations resolve to unique evidence records
 
 Use `--` before filenames that start with `--`. Unknown commands and options exit with status 2. Run `blood-craft-anything --help` for the command list.
 
+## Evidence map
+
+Choose **Map** next to Evidence Ledger or open `/map`. Follow numbered links between findings, evidence and hypotheses. Each evidence card links back to every referencing node, including drafts. Duplicate references on one node produce one edge. Missing, blank or ambiguous references produce warnings instead of guessed links. A connection is not proof or endorsement. Map numbers refer to the current view; refresh after edits. The map is read-only and requires no JavaScript.
+
 ## Under the hood
 
 A single **4.5 MB native binary** (Linux x86_64, macOS ARM64/Intel, Windows x86_64) written in [Blood v0.0.28](https://blood-lang.org/) with 16 BLAKE3-verified first-party pure-Blood packages (`0` garbage collector, `0` FFI, `0` unsafe blocks, `0` Python, `0` Chromium, `0` lint warnings, `0` dead code).

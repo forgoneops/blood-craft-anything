@@ -381,11 +381,25 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
   .stage { padding: 18px 16px 48px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+.map-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:20px; align-items:start; }
+.map-grid article { margin:12px 0; border-left:3px solid #82cabb; overflow-wrap:anywhere; scroll-margin-top:16px; }
+.map-grid section:first-child article { border-color:var(--blush); }
+.map-grid section:last-child article { border-color:#c3a9ed; }
+.map-grid article:target { outline:2px solid var(--blush); outline-offset:3px; }
+.map-grid a, .map-grid .issue { display:inline-block; padding:6px 9px; margin:4px 4px 0 0; background:var(--elevated); border-radius:5px; }
+.map-grid a:focus-visible { outline:2px solid currentColor; }
+.map-grid .issue { color:var(--blush); }
 .reader { max-width:1440px; margin:auto; padding:clamp(12px,3vw,42px); }
 .reader .card { min-width:0; }
 </style>
 </head>
 <body>"#
+}
+
+pub fn evidence_map(st: blood_craft_anything.evidence.InvestigationState) -> str {
+    let head = page_head().replace("Workbench", "Evidence map")
+    let body = blood_craft_anything.connections.render(st)
+    "$head$body</body></html>"
 }
 
 pub fn index_html() -> str {
@@ -477,7 +491,7 @@ pub fn index_html() -> str {
     <section class="pane" id="pane-inv">
       <div class="cols-2">
         <div class="card">
-          <div class="card-head"><h2>Evidence Ledger</h2><span class="muted mono"><a class="ghost" href="/ledger" target="_blank" rel="noopener">Read-only view</a></span></div>
+          <div class="card-head"><h2>Evidence Ledger</h2><span class="muted mono"><a class="ghost" href="/map">Map</a> <a class="ghost" href="/ledger" target="_blank" rel="noopener">Read-only view</a></span></div>
           <div id="evList"><!--ledger--></div>
         </div>
         <div class="card">

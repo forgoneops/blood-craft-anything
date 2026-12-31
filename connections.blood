@@ -1,0 +1,100 @@
+namespace blood_craft_anything.connections
+
+priv struct Graph {
+    selected: blood_craft_anything.evidence.ReportSelection
+    incoming: Map<u64, Vec<str>> = Map.new<u64, Vec<str>>()
+    edges: u64 = 0
+}
+
+priv fn escape(text: str) -> str {
+    blood_craft_anything.report_html.esc_html(text)
+}
+
+priv fn card(key: str, id: str, body: str) -> str {
+    "<article class=\"card\" tabindex=\"-1\" id=\"$key\"><strong>$key · ${escape(id)}</strong><p>${escape(body)}</p>"
+}
+
+priv fn connect(mut graph: Graph, key: str, ids: Vec<str>) -> str {
+    let links = std.bytes.Bytes.new()
+    let seen = Set.new<str>()
+    if ids.is_empty() { return "<span class=\"muted\">No sources</span>" }
+    for id in ids {
+        if !seen.insert(id.clone()) { continue }
+        if id.trim().is_empty() {
+            links.push_str("<span class=\"issue\">Blank reference</span>")
+        } else if graph.selected.ambiguous.contains(id) {
+            links.push_str("<span class=\"issue\">Ambiguous: ${escape(id)}</span>")
+        } else if graph.selected.positions.lookup(id) is .Some(pos) {
+            let refs: Vec<str> = graph.incoming.remove(pos) ?? []
+            refs.push(key.clone())
+            graph.incoming.insert(pos, move refs)
+            graph.edges += 1
+            links.push_str("<a href=\"#E${pos + 1}\">→ E${pos + 1}</a>")
+        } else {
+            links.push_str("<span class=\"issue\">Missing: ${escape(id)}</span>")
+        }
+    }
+    links.to_str() ?? ""
+}
+
+priv fn column(title: str, count: u64, cards: std.bytes.Bytes) -> str {
+    let body = if count == 0 { "<p class=\"muted\">No records yet</p>" } else { cards.to_str() ?? "" }
+    "<section><h2>$title ($count)</h2>$body</section>"
+}
+
+pub fn render(st: blood_craft_anything.evidence.InvestigationState) -> str {
+    let graph = Graph { selected: blood_craft_anything.evidence.select_findings(st) }
+    let findings = std.bytes.Bytes.new()
+    let hypotheses = std.bytes.Bytes.new()
+    let sources = std.bytes.Bytes.new()
+    let eligible = Set.new<u64>()
+    for pos in graph.selected.rows { let _ = eligible.insert(pos) }
+    for i in 0..st.findings.len() {
+        let row = st.findings[i]
+        let key = "F${i + 1}"
+        findings.push_str(card(key, row.id, row.statement))
+        findings.push_str(connect(mut graph, key, row.evidence_ids))
+        if eligible.contains(i) {
+            findings.push_str("<a href=\"/ledger#finding-$i\">Ledger</a>")
+        } else { findings.push_str("<p class=\"muted\">Excluded from reports</p>") }
+        findings.push_str("</article>")
+    }
+    for i in 0..st.hypotheses.len() {
+        let row = st.hypotheses[i]
+        let key = "H${i + 1}"
+        hypotheses.push_str(card(key, row.id, row.claim))
+        hypotheses.push_str(connect(mut graph, key, row.evidence_ids))
+        hypotheses.push_str("</article>")
+    }
+    for i in 0..st.evidence.len() {
+        let row = st.evidence[i]
+        sources.push_str(card("E${i + 1}", row.id, row.summary))
+        if graph.incoming.remove(i) is .Some(refs) {
+            for key in refs { sources.push_str("<a href=\"#$key\">← $key</a>") }
+        } else { sources.push_str("<span class=\"muted\">No resolved links </span>") }
+        sources.push_str("<a href=\"/ledger#record-$i\">Ledger</a></article>")
+    }
+    let html = std.bytes.Bytes.new()
+    html.push_str(r#"<main class="reader"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a><a href="/map">Refresh</a></nav><h1>Evidence map</h1>"#)
+    html.push_str("<p>${graph.edges} connections · Follow a numbered link to highlight a related record. A link indicates a citation, not confirmation.</p><div class=\"map-grid\">")
+    html.push_str(column("Findings", st.findings.len(), findings))
+    html.push_str(column("Evidence", st.evidence.len(), sources))
+    html.push_str(column("Hypotheses", st.hypotheses.len(), hypotheses))
+    html.push_str("</div></main>")
+    html.to_str() ?? ""
+}
+
+test "map links both ways without guessing ambiguous sources or counting duplicate edges" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    for id in ["source", "dup", "dup"] {
+        st.evidence.push(blood_craft_anything.evidence.EvidenceRecord { id: id.clone(), source_tool: "note", summary: "<script>" })
+    }
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "f", statement: "Draft", evidence_ids: ["source", "dup", "missing", " "] })
+    st.hypotheses.push(blood_craft_anything.evidence.Hypothesis { id: "h", claim: "Claim", prediction: "Prediction", evidence_ids: ["source", "source"] })
+    let page = render(st)
+    assert page.contains("2 connections") && page.contains("#F1") && page.contains("#H1")
+    assert page.contains("#E1") && !page.contains("#E2") && !page.contains("#E3")
+    assert page.contains("Missing: missing") && page.contains("Ambiguous: dup") && page.contains("Blank reference")
+    assert page.contains("Excluded from reports") && !page.contains("/ledger#finding-")
+    assert page.contains("&lt;script&gt;") && !page.contains("<script")
+}
