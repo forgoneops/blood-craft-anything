@@ -1,0 +1,35 @@
+namespace blood_craft_anything.navigation
+
+@derive(Copy)
+pub enum Page { Ledger, Knowledge, Map, Notes }
+
+priv fn tab(active: bool, path: str, label: str) -> str {
+    if active { return "<strong aria-current=\"page\">$label</strong>" }
+    "<a href=\"$path\">$label</a>"
+}
+
+/// Static destinations only. Never copy a search phrase or draft into a URL.
+pub fn workspace(page: Page) -> str {
+    let links = r#"<nav class="workspace-nav" aria-label="Workspace"><a href="/">Workbench</a>"#
+    links.push(tab(page is .Ledger, "/ledger", "Ledger"))
+    links.push(tab(page is .Knowledge, "/knowledge", "Knowledge"))
+    links.push(tab(page is .Map, "/map", "Map"))
+    links.push(tab(page is .Notes, "/killsh0t", "killsh0t"))
+    let history = if page is .Ledger { "#history" } else { "/ledger#history" }
+    links.push("<a href=\"$history\">History</a><a href=\"/api/report-summary\" target=\"_blank\" rel=\"noopener\">Counts only</a><a href=\"/api/report.html\" target=\"_blank\" rel=\"noopener\">Full report</a>")
+    if page is .Ledger { links.push(r#"<a href="/ledger">Refresh</a>"#) }
+    if page is .Map { links.push(r#"<a href="/map">Refresh</a>"#) }
+    if page is .Notes { links.push(r#"<a href="/killsh0t/workspace">Open workspace notes</a>"#) }
+    links.push("</nav>")
+    links
+}
+
+test "workspace links identify one current page and keep history local in the ledger" {
+    for page in [Page.Ledger, Page.Knowledge, Page.Map, Page.Notes] {
+        let nav = workspace(page)
+        assert nav.split("aria-current=").len() == 2
+        assert nav.contains("/api/report-summary") && nav.contains("/api/report.html")
+        assert nav.contains("/killsh0t/workspace") == (page is .Notes)
+        assert nav.contains("/ledger#history") != (page is .Ledger)
+    }
+}

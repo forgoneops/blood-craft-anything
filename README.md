@@ -185,6 +185,10 @@ In the workbench or `/ledger`, open **Review evidence** to jump to records with 
 
 A coverage warning also appears on each affected finding. It does not change report eligibility or certify the source. Check the original scope before relying on an absence claim. The queue is read-only and does not change the saved investigation.
 
+## Workspace navigation
+
+Ledger, Knowledge, Map and the embedded killsh0t editor share a navigation bar. **History** jumps to the ledger journal. **Counts only** opens an aggregate summary; **Full report** opens HTML containing project text. Both links open separately. Download unsaved shot edits before navigating away. The standalone notes editor does not link to workspace routes.
+
 ## Read-only investigation
 
 Open `/ledger` on the local workbench server or choose **Read-only view** in Investigation. Follow **Sources** to an evidence record and **Cited by** back to any finding that cites it. The page uses no JavaScript. Refresh to see changes. Links refer to positions in the current snapshot, not permanent record IDs. This view does not change server permissions.

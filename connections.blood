@@ -137,7 +137,9 @@ pub fn render(st: blood_craft_anything.evidence.InvestigationState) -> str {
         sources.push_str("<a href=\"/ledger#record-$i\">Ledger</a></article>")
     }
     let html = std.bytes.Bytes.new()
-    html.push_str(r#"<main class="reader" id="map-top"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a><a href="/map">Refresh</a></nav><h1>Evidence map</h1>"#)
+    html.push_str(r#"<main class="reader" id="map-top">"#)
+    html.push_str(blood_craft_anything.navigation.workspace(.Map))
+    html.push_str(r#"<h1>Evidence map</h1>"#)
     html.push_str("<p>${graph.edges} connections · Follow a numbered link to highlight a related record. A link indicates a citation, not confirmation.</p>")
     html.push_str(diagram(graph.preview, graph.edges))
     html.push_str("<div class=\"map-grid\">")

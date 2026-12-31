@@ -178,7 +178,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
     let findings = rows.to_str() ?? ""
     if reader {
         let head = page_head().replace("Workbench", "Investigation")
-        return "$head<main class=\"reader\" id=\"overview\"><nav class=\"citations\"><a href=\"/\">Workbench</a><a href=\"/ledger\">Refresh</a><a href=\"#history\">Session history</a><a href=\"/api/report.html\">HTML report</a></nav><h1>Investigation · Read only</h1><div class=\"cols-2\"><section class=\"card\"><h2>Evidence (${st.evidence.len()})</h2>$evidence</section><section class=\"card\"><h2>Cited findings (${selected.rows.len()})</h2>$findings</section></div>${timeline(st)}</main></body></html>"
+        return "$head<main class=\"reader\" id=\"overview\">${blood_craft_anything.navigation.workspace(.Ledger)}<h1>Investigation · Read only</h1><div class=\"cols-2\"><section class=\"card\"><h2>Evidence (${st.evidence.len()})</h2>$evidence</section><section class=\"card\"><h2>Cited findings (${selected.rows.len()})</h2>$findings</section></div>${timeline(st)}</main></body></html>"
     }
     let total: u64 = 0
     let cards = std.bytes.Bytes.new()
@@ -272,7 +272,9 @@ priv fn hit(mut results: SearchResults, kind: str, id: str, text: str, anchor: O
 
 pub fn knowledge_html(st: blood_craft_anything.evidence.InvestigationState, query: str) -> str {
     let html = page_head().replace("Workbench", "Knowledge")
-    html.push(r#"<main class="reader"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a></nav><h1>Knowledge</h1><section class="card" style="overflow-wrap:anywhere"><form action="/knowledge" method="post" role="search" autocomplete="off"><label for="term">Search this investigation</label><input id="term" name="q" type="search" required maxlength="256" placeholder="Phrase or record ID" value=""#)
+    html.push(r#"<main class="reader">"#)
+    html.push(blood_craft_anything.navigation.workspace(.Knowledge))
+    html.push(r#"<h1>Knowledge</h1><section class="card" style="overflow-wrap:anywhere"><form action="/knowledge" method="post" role="search" autocomplete="off"><label for="term">Search this investigation</label><input id="term" name="q" type="search" required maxlength="256" placeholder="Phrase or record ID" value=""#)
     html.push(blood_craft_anything.report_html.esc_html(query))
     html.push(r#""><div class="citations"><button type="submit">Search</button><a href="/knowledge">Clear</a></div></form><p class="muted">Evidence summaries, findings, hypotheses, questions and handoff. Up to 256 UTF-8 bytes.</p>"#)
     let needle = std.text.lower(query.trim())
@@ -592,6 +594,10 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
 .map-grid .issue { color:var(--blush); }
 .reader { max-width:1440px; margin:auto; padding:clamp(12px,3vw,42px); }
 .reader .card { min-width:0; }
+.workspace-nav { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px 0 16px; font:13px var(--mono); }
+.workspace-nav a, .workspace-nav strong { display:inline-flex; align-items:center; min-height:44px; padding:0 10px; border-radius:8px; }
+.workspace-nav strong { background:var(--blush); color:#171419; }
+.workspace-nav a:hover, .workspace-nav a:focus-visible { background:#31272e; outline:1px solid var(--blush); }
 .history { margin-top:18px; overflow-wrap:anywhere; }
 .history ol { list-style:none; padding:0; }
 .history li { border-left:3px solid #65bfaa; padding:8px 14px; margin:10px 0; }
