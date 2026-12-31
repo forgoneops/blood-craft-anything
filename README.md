@@ -154,6 +154,8 @@ A single **4.5 MB native ELF64 binary** written in [Blood v0.0.26](https://blood
 
 ## Quick Install
 
+**Do I need Ghidra or REA?** No. BloodCraft includes its own pseudo-C lifters for x86_64 (`pseudo-c`) and arm64 (`arm64-pseudo-c`). Both commands work without external reverse-engineering tools. They translate supported instructions into C-like pseudocode, not the original source code.
+
 Linux x86_64 and macOS 15+ (Apple Silicon or Intel):
 
 ```sh
