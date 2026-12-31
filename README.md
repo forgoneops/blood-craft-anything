@@ -19,6 +19,7 @@
   <img alt="Checksec Grade A" src="https://img.shields.io/badge/checksec-Grade%20A%20(100)-2E8B57?style=flat-square">
   <img alt="Zero Unsafe" src="https://img.shields.io/badge/unsafe-0%20blocks-3a3a3a?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
+  <a href="https://buymeacoffee.com/k6bat"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-k6bat-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
 </p>
 
 <p align="center">
@@ -218,6 +219,10 @@ Run reverse-engineering and reconstruction commands directly:
 > - **104 tools across 26 toolsets** exposed uniformly over CLI, MCP 2024-11-05 stdio, and the Apple HIG Workbench UI (`⌘K` Command Palette), powered by 16 first-party pure-Blood packages and native **[Blood Browser](https://github.com/context-dot-dev/blood-browser)** (zero Chromium).
 > - Includes the standalone **`craft`** v2 synthesis engine (8-file Blood app + native HTTP server), **Anti-Slop UI Critic** (`ui-audit`, `design-tokens`), and **Counter-Poisoning / BLA resilience** (`poison-scan`).
 > - Inspired by [Craft Anything](https://github.com/storytold/craft-anything) and built natively in [Blood](https://blood-lang.org/).
+
+## Support
+
+If Blood Craft Anything saves you time, a coffee helps fund compute and testing: [buymeacoffee.com/k6bat](https://buymeacoffee.com/k6bat).
 
 ## Credits & Built With
 
