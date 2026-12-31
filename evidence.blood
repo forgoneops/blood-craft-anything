@@ -316,7 +316,8 @@ pub fn write_handoff(mut state: InvestigationState, note: str) {
 }
 
 pub fn append_journal(mut state: InvestigationState, tool: str, summary: str, ok: bool, now_ms: u64) {
-    let seq = state.journal.len() + 1
+    let n = state.journal.len()
+    let seq = if n == 0 || state.journal[n - 1].seq == std.u64.MAX { 1 } else { state.journal[n - 1].seq + 1 }
     state.journal.push(JournalEntry {
         seq,
         tool: tool.trim(),
@@ -426,15 +427,17 @@ pub fn render_report_sarif(state: InvestigationState) -> str {
     "{\"$$schema\":\"${schema}\",\"version\":\"2.1.0\",\"runs\":[${run_json}]}"
 }
 
+priv const MAX_STATE_BYTES: u64 = 8_388_608
+
 pub fn load_or_init(path: str) -> InvestigationState needs { std.sys.Fs } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { return default_state() }
-    let raw = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+    let raw = std.sys.Fs.read_regular_bounded(path, MAX_STATE_BYTES)?
     if (try raw.to_str()) is .Ok(txt) {
         if (try std.json.decode<InvestigationState>(txt)) is .Ok(st) {
             return st
         }
     }
-    default_state()
+    fail std.sys.IoError { kind: .Invalid, path: path.clone() }
 }
 
 pub fn save_atomic(path: str, state: InvestigationState) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -444,8 +447,23 @@ pub fn save_atomic(path: str, state: InvestigationState) needs { std.sys.Fs } fa
         }
     }
     let encoded = std.json.encode(state)
+    if encoded.len() > MAX_STATE_BYTES { fail std.sys.IoError { kind: .Invalid, path: path.clone() } }
     let bytes = std.bytes.of_str(encoded)
     std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+test "journal sequence survives retention and invalid files never become empty investigations" {
+    provide { std.sys.MemFs } {
+        let state = load_or_init("/case.json")?
+        for i in 0..252 { append_journal(mut state, "note", "ok", true, i) }
+        assert state.journal.len() == 250 && state.journal[249].seq == 252
+        save_atomic("/case.json", state)?
+        let reopened = load_or_init("/case.json")?
+        append_journal(mut reopened, "note", "ok", true, 253)
+        assert reopened.journal[249].seq == 253
+        std.sys.write_text("/case.json", "{")?
+        assert (try load_or_init("/case.json")).is_err()
+    }
 }
 
 test "evidence store enforces evidence-backed findings and renders report" {

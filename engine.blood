@@ -383,7 +383,6 @@ pub fn dispatch(
         "core_brief_write" => {
             let arg = std.json.decode<blood_craft_anything.evidence.Brief>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Invalid Brief JSON") }
             blood_craft_anything.evidence.write_brief(mut state.investigation, arg, now_ms)
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(state.investigation.brief) }
         }
         "core_plan_update" => {
@@ -391,7 +390,6 @@ pub fn dispatch(
             let .Some(step) = blood_craft_anything.evidence.upsert_plan_step(mut state.investigation, arg) else {
                 return fail_result(tid, "empty_title", "Plan step title required")
             }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(step) }
         }
         "core_hypothesis_record" => {
@@ -399,7 +397,6 @@ pub fn dispatch(
             let .Some(h) = blood_craft_anything.evidence.record_hypothesis(mut state.investigation, arg, now_ms) else {
                 return fail_result(tid, "empty_claim", "Hypothesis claim required")
             }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(h) }
         }
         "core_hypothesis_update" => {
@@ -413,7 +410,6 @@ pub fn dispatch(
             if !blood_craft_anything.evidence.update_hypothesis(mut state.investigation, arg.id, st, arg.evidence_ids) {
                 return fail_result(tid, "not_found", "Hypothesis not found")
             }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(state.investigation.hypotheses) }
         }
         "core_finding_record" => {
@@ -421,7 +417,6 @@ pub fn dispatch(
             let .Some(f) = blood_craft_anything.evidence.record_finding(mut state.investigation, arg, now_ms) else {
                 return fail_result(tid, "missing_evidence", "Finding requires a statement and at least one valid ev-* evidence_id")
             }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(f) }
         }
         "core_unknown_add" => {
@@ -429,7 +424,6 @@ pub fn dispatch(
             let .Some(u) = blood_craft_anything.evidence.add_unknown(mut state.investigation, arg.question, arg.boundary) else {
                 return fail_result(tid, "empty_question", "Unknown question required")
             }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(u) }
         }
         "core_unknown_verify" => {
@@ -442,13 +436,11 @@ pub fn dispatch(
             if !blood_craft_anything.evidence.verify_unknown(mut state.investigation, arg.id, st, arg.resolution) {
                 return fail_result(tid, "not_found", "Unknown not found")
             }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(state.investigation.unknowns) }
         }
         "core_handoff_write" => {
             let arg = std.json.decode<HandoffArg>(args_json) catch { std.json.Bad { .. } => return fail_result(tid, "bad_args", "Expected {note}") }
             blood_craft_anything.evidence.write_handoff(mut state.investigation, arg.note)
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), payload_json: std.json.encode(arg) }
         }
         "core_report_write" => {
@@ -488,7 +480,6 @@ pub fn dispatch(
                 coverage: tri.coverage.clone(),
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(tri) }
         }
         "core_feature_find" => {
@@ -505,7 +496,6 @@ pub fn dispatch(
                 coverage: pg.coverage.clone(),
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(pg) }
         }
         "core_archives_compare" => {
@@ -523,7 +513,6 @@ pub fn dispatch(
                 summary: "compare ${cmp.left_format} vs ${cmp.right_format} (+${cmp.added_strings.len()}/-${cmp.removed_strings.len()} strings)",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(cmp) }
         }
         "rebuild_check" => {
@@ -541,7 +530,6 @@ pub fn dispatch(
                 summary: "rebuild_check parity=${rc.parity_percent}% (${rc.confidence}), missing=${rc.missing_feature_strings.len()}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rc) }
         }
         "native_elf_sections" => {
@@ -557,7 +545,6 @@ pub fn dispatch(
                 summary: "ELF64 sections=${rep.section_count}, entry=0x${rep.entry_point}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_elf64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_symbols" => {
@@ -571,7 +558,6 @@ pub fn dispatch(
                 summary: "native_symbols: ${rep.symbol_count} symbols, ${rep.dynamic_libs.len()} dynamic libs",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_function_study" => {
@@ -585,7 +571,6 @@ pub fn dispatch(
                 summary: "disasm '${rep.symbol}': ${rep.lines.len()} instruction lines",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_pe_sections" => {
@@ -601,7 +586,6 @@ pub fn dispatch(
                 summary: "PE(${rep.arch}, ${rep.subsystem}) sections=${rep.sections.len()}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_pe, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_macho_inspect" => {
@@ -617,7 +601,6 @@ pub fn dispatch(
                 summary: "Mach-O64(${rep.arch}) segments=${rep.segments.len()}, dylibs=${rep.dylibs.len()}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_macho64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_hex_dump" => {
@@ -642,7 +625,6 @@ pub fn dispatch(
                 summary: "byte_search '${rep.pattern}': ${rep.offsets.len()} hit(s) in ${rep.scanned_bytes}B",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "mobile_dex_inspect" => {
@@ -658,7 +640,6 @@ pub fn dispatch(
                 summary: "DEX v${rep.version}: classes=${rep.class_defs}, methods=${rep.method_ids}, strings=${rep.string_ids}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_dex, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "archive_zip_list" => {
@@ -674,7 +655,6 @@ pub fn dispatch(
                 summary: "zip/apk entries=${rep.entry_count}, is_apk=${rep.is_apk}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "archive_asar_show" => {
@@ -690,7 +670,6 @@ pub fn dispatch(
                 summary: "asar header=${rep.header_bytes}B, ok=${rep.ok}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "database_sqlite_inspect" => {
@@ -706,7 +685,6 @@ pub fn dispatch(
                 summary: "sqlite page=${rep.page_size}B, tables=${rep.tables.len()}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "js_bundle_scan" => {
@@ -722,7 +700,6 @@ pub fn dispatch(
                 summary: "js_scan: ${rep.endpoints.len()} endpoints, ${rep.ipc_channels.len()} IPC channels, ${rep.secret_suspects.len()} secrets",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "craft_build_blood" => {
@@ -740,7 +717,6 @@ pub fn dispatch(
                 summary: "craft_build_blood '${res.project_name}' ok=${res.ok} (check=${res.check_ok} test=${res.test_ok} build=${res.build_ok})",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: res.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(res) }
         }
         "craft_anything" => {
@@ -760,7 +736,6 @@ pub fn dispatch(
                 summary: "craft_anything '${res.project_name}' (${res.blueprint_kind}) ok=${res.ok} checksec=${res.checksec_grade} reaproof=${res.reaproof_grade}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: res.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(res) }
         }
         "oracle_diff" => {
@@ -778,7 +753,6 @@ pub fn dispatch(
                 summary: "oracle_diff matched=${rep.matched} (orig exit=${rep.orig_exit} ${rep.orig_ms}ms vs rebuilt exit=${rep.rebuilt_exit} ${rep.rebuilt_ms}ms)",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.matched, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "reaproof_audit" => {
@@ -794,7 +768,6 @@ pub fn dispatch(
                 summary: "reaproof grade=${rep.grade} (${rep.score}/100, ${rep.findings.len()} findings)",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "har_attribute" => {
@@ -812,7 +785,6 @@ pub fn dispatch(
                 summary: "har_attribute: ${rep.attributed_count}/${rep.total_urls} URLs matched in binary",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "extract_taste" => {
@@ -828,7 +800,6 @@ pub fn dispatch(
                 summary: "extract_taste: ${rep.colors.len()} colors, ${rep.css_vars.len()} CSS vars, style=${rep.geometry_style}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "binary_graph" => {
@@ -844,7 +815,6 @@ pub fn dispatch(
                 summary: "binary_graph: ${rep.node_count} nodes, ${rep.edges.len()} edges",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "ioc_extract" => {
@@ -860,7 +830,6 @@ pub fn dispatch(
                 summary: "ioc_extract: ${rep.urls.len()} URLs, ${rep.ipv4s.len()} IPv4s, ${rep.crypto_signatures.len()} crypto sigs",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "re_engines_probe" => {
@@ -887,7 +856,6 @@ pub fn dispatch(
                 summary: "x86_64: ${rep.prologue_count} prologues, ${rep.call_count} calls, ${rep.syscall_count} syscalls, ${rep.ret_count} rets",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_arm64_prologues" => {
@@ -903,7 +871,6 @@ pub fn dispatch(
                 summary: "aarch64: ${rep.prologue_count} prologues, ${rep.call_count} bl calls, ${rep.syscall_count} svcs, ${rep.ret_count} rets",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "ghidra_analyze" => {
@@ -926,7 +893,6 @@ pub fn dispatch(
                 summary: "${rep.format}: ${rep.packet_count} pkts, ${rep.flows.len()} flows, ${rep.http_hosts.len()} HTTP hosts",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "firmware_carve_signatures" => {
@@ -942,7 +908,6 @@ pub fn dispatch(
                 summary: "carve: ${rep.hit_count} embedded container signature(s) in ${rep.scanned_bytes}B",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "wasm_deep_inspect" => {
@@ -958,7 +923,6 @@ pub fn dispatch(
                 summary: "WASM v${rep.version}: ${rep.sections.len()} sections, ${rep.imports.len()} imports, ${rep.exports.len()} exports",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_wasm, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "jvm_class_inspect" => {
@@ -974,7 +938,6 @@ pub fn dispatch(
                 summary: "${rep.java_release}: ${rep.constant_pool_count} constants (${rep.utf8_constants.len()} UTF-8)",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_java_class, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "dotnet_clr_inspect" => {
@@ -990,7 +953,6 @@ pub fn dispatch(
                 summary: ".NET CLR=${rep.is_dotnet} (rva=0x${rep.clr_rva}, size=${rep.clr_size})",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_dotnet, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "core_report_sarif" => {
@@ -1010,7 +972,6 @@ pub fn dispatch(
                 summary: "ai_model ${rep.format} v${rep.version}: ${rep.tensor_count} tensors",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "game_archive_inspect" => {
@@ -1026,7 +987,6 @@ pub fn dispatch(
                 summary: "game_archive ${rep.engine} (${rep.engine_version}): ${rep.file_count} files",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "pyc_inspect" => {
@@ -1042,7 +1002,6 @@ pub fn dispatch(
                 summary: "pyc ${rep.python_version} (magic=${rep.magic_u16}, hash_based=${rep.hash_based})",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_pyc, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "runtime_fingerprint" => {
@@ -1059,7 +1018,6 @@ pub fn dispatch(
                 summary: "runtime_fingerprint: ${rts} (fuses=${rep.electron_fuses_found})",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "sourcemap_inspect" => {
@@ -1075,7 +1033,6 @@ pub fn dispatch(
                 summary: "sourcemap v${rep.version}: ${rep.source_count} sources, leaked_content=${rep.has_sources_content}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_sourcemap, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "bplist_inspect" => {
@@ -1091,7 +1048,6 @@ pub fn dispatch(
                 summary: "bplist${rep.version}: ${rep.object_count} objects",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_bplist, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "binary_checksec" => {
@@ -1107,7 +1063,6 @@ pub fn dispatch(
                 summary: "checksec grade=${rep.grade} (${rep.score}/100): PIE=${rep.pie} NX=${rep.nx} RELRO=${rep.relro} Canary=${rep.stack_canary}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_elf64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "cert_inspect" => {
@@ -1123,7 +1078,6 @@ pub fn dispatch(
                 summary: "certs: ${rep.pem_cert_count} PEM, ${rep.der_seq_count} DER, authenticode=${rep.has_authenticode_hint}, apple=${rep.has_apple_codesign_hint}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "yara_rule_scan" => {
@@ -1139,7 +1093,6 @@ pub fn dispatch(
                 summary: "yara_rule_scan: ${rep.match_count}/${rep.rules_evaluated} rules matched in ${rep.scanned_bytes}B",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "sbom_cyclonedx" => {
@@ -1155,7 +1108,6 @@ pub fn dispatch(
                 summary: "sbom_cyclonedx: ${rep.component_count} components extracted (${rep.format})",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "entropy_heatmap" => {
@@ -1171,7 +1123,6 @@ pub fn dispatch(
                 summary: "entropy_heatmap: max=${rep.max_entropy_milli}m, high_windows=${rep.high_entropy_windows}/${rep.window_count} [${rep.sparkline}]",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "core_evidence_export" => ToolCallResult {
@@ -1192,7 +1143,6 @@ pub fn dispatch(
                 summary: "pseudo_c x86_64 @0x${rep.start_offset}: ${rep.insn_count} insns, ${rep.basic_block_count} blocks",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_string_xrefs" => {
@@ -1208,7 +1158,6 @@ pub fn dispatch(
                 summary: "string_xrefs: ${rep.xref_count} RIP-relative string references in ${rep.scanned_bytes}B",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "attack_surface_map" => {
@@ -1224,7 +1173,6 @@ pub fn dispatch(
                 summary: "attack_surface: ${rep.risk_level} (${rep.risk_score}/100), ${rep.sink_count} CWE sinks",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "archive_tar_cpio" => {
@@ -1240,7 +1188,6 @@ pub fn dispatch(
                 summary: "${rep.format}: ${rep.entry_count} entries, ${rep.setuid_count} setuid/setgid",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "elf_rwx_rpath_audit" => {
@@ -1256,7 +1203,6 @@ pub fn dispatch(
                 summary: "elf_rwx_rpath: interp='${rep.interpreter}', rwx=${rep.rwx_segment_count}, insecure_rpath=${rep.insecure_rpath}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_elf64, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "sqlite_pure_schema" => {
@@ -1272,7 +1218,6 @@ pub fn dispatch(
                 summary: "sqlite_pure: page=${rep.page_size}B (${rep.encoding}), ${rep.create_statements.len()} DDL statements",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_sqlite, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "workspace_batch_audit" => {
@@ -1288,7 +1233,6 @@ pub fn dispatch(
                 summary: "batch_audit '${rep.root_dir}': ${rep.files_scanned} files, ${rep.high_risk_count} high-risk, ${rep.total_yara_hits} YARA hits",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "binary_patch_diff" => {
@@ -1306,7 +1250,6 @@ pub fn dispatch(
                 summary: "patch_diff: similarity=${rep.similarity_percent}%, ${rep.changed_bytes}B changed across ${rep.hunk_count} hunks",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "web_blood_markdown" => {
@@ -1319,7 +1262,6 @@ pub fn dispatch(
                 summary: "blood-browser markdown '${rep.url}' (${rep.markdown.len()}B)",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "web_blood_html" => {
@@ -1332,7 +1274,6 @@ pub fn dispatch(
                 summary: "blood-browser html '${rep.url}': ${rep.html_bytes}B, ${rep.endpoints.len()} endpoints, ${rep.colors.len()} colors",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "web_blood_screenshot" => {
@@ -1346,7 +1287,6 @@ pub fn dispatch(
                 summary: "blood-browser screenshot '${rep.url}' -> ${rep.out_path}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_arm64_pseudo_c" => {
@@ -1362,7 +1302,6 @@ pub fn dispatch(
                 summary: "arm64_pseudo_c @0x${rep.start_offset}: ${rep.insn_count} insns, ${rep.basic_block_count} blocks",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_demangle" => {
@@ -1383,7 +1322,6 @@ pub fn dispatch(
                 summary: "full_audit grade=${rep.overall_grade} (${rep.overall_score}/100): checksec=${rep.checksec_grade}, yara=${rep.yara_match_count}, risk=${rep.attack_risk_level}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "doc_pdf_inspect" => {
@@ -1399,7 +1337,6 @@ pub fn dispatch(
                 summary: "pdf_inspect: ${rep.page_count} pages, ${rep.text_bytes}B extracted text",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "binary_graph_svg" => {
@@ -1424,7 +1361,6 @@ pub fn dispatch(
                 summary: "regex_scan '${rep.pattern}': ${rep.match_count} hits",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "web_jwt_inspect" => {
@@ -1445,7 +1381,6 @@ pub fn dispatch(
                 summary: "dwarf_line: has=${rep.has_debug_line}, ${rep.source_files.len()} source files, ${rep.total_line_rows} line rows",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: true, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "native_pe_imports" => {
@@ -1461,7 +1396,6 @@ pub fn dispatch(
                 summary: "pe_imports: ${rep.dll_count} DLLs, ${rep.total_functions} imported functions",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_pe, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "archive_ar_list" => {
@@ -1477,7 +1411,6 @@ pub fn dispatch(
                 summary: "ar_archive: ${rep.member_count} members (thin=${rep.thin})",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.is_ar, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "wire_protobuf_decode" => {
@@ -1493,7 +1426,6 @@ pub fn dispatch(
                 summary: "protobuf_decode: ${rep.field_count} wire fields in ${rep.scanned_bytes}B",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.ok, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "git_dotgit_forensics" => {
@@ -1507,7 +1439,6 @@ pub fn dispatch(
                 summary: "git_forensics: head='${rep.head_ref}', remotes=${rep.remotes.len()}, leaked_token=${rep.leaked_token_in_remote}",
             }, now_ms)
             let ev_id = match ev_opt { .Some(e) => e.id, .None => "" }
-            let _ = persist_state(state)
             ToolCallResult { ok: rep.has_dotgit, tool_id: tid.clone(), evidence_id: ev_id, payload_json: std.json.encode(rep) }
         }
         "wire_cbor_decode" => {
@@ -1653,7 +1584,10 @@ pub fn dispatch(
         _ => fail_result(tid, "not_found", "Unhandled tool")
     }
     blood_craft_anything.evidence.append_journal(mut state.investigation, tid, if res.ok { "ok" } else { res.error_code.clone() }, res.ok, now_ms)
-    let _ = persist_state(state)
+    // Commit the change and its journal entry together, not as two snapshots.
+    if !persist_state(state) && res.ok {
+        return fail_result(tid, "save_failed", "Tool ran, but the investigation was not saved. Changes remain in memory. Check write access, disk space and the 8 MiB state limit before retrying.")
+    }
     res
 }
 
@@ -1661,7 +1595,7 @@ test "engine enforces clean room, dispatches triage -> evidence -> finding, and 
     provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Env.Empty } {
         std.sys.write_text("/sample.bin", "https://endpoint.test/api\nhello_world\n")?
         let pol = blood_craft_anything.clean_room.default_policy()
-        let eng = init_engine("/bca-data", pol, true)?
+        let eng = init_engine("", pol, true)?
 
         // Clean room refuses deep inspection by default
         let blocked = dispatch(mut eng, "core_target_open", r#"{"path":"/sample.bin"}"#, 10)
@@ -1674,5 +1608,7 @@ test "engine enforces clean room, dispatches triage -> evidence -> finding, and 
 
         let find_res = dispatch(mut eng, "core_finding_record", r#"{"statement":"Verified endpoint","kind":"Observed","evidence_ids":["ev-2"]}"#, 30)
         assert find_res.ok
+        let reopened = init_engine("", pol, true)?
+        assert reopened.investigation.findings.len() == 1
     }
 }
