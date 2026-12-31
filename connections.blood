@@ -4,6 +4,66 @@ priv struct Graph {
     selected: blood_craft_anything.evidence.ReportSelection
     incoming: Map<u64, Vec<str>> = Map.new<u64, Vec<str>>()
     edges: u64 = 0
+    preview: Preview = Preview {}
+}
+
+// Admit both ends together so clipping cannot leave an edge pointing into empty space.
+priv struct Preview {
+    left: Map<str, u64> = Map.new<str, u64>()
+    middle: Map<str, u64> = Map.new<str, u64>()
+    right: Map<str, u64> = Map.new<str, u64>()
+    paths: std.bytes.Bytes = std.bytes.Bytes.new()
+    count: u64 = 0
+}
+
+priv fn place(mut nodes: Map<str, u64>, key: str) -> u64 {
+    if nodes.lookup(key) is .Some(y) { return y }
+    let y = 24 + nodes.len() * 46
+    nodes.insert(key.clone(), y)
+    y
+}
+
+priv fn add_edge(mut view: Preview, key: str, pos: u64) {
+    let source = "E${pos + 1}"
+    if view.middle.len() >= 10 && !view.middle.contains(source) { return }
+    if key.starts_with("F") {
+        if view.left.len() >= 10 && !view.left.contains(key) { return }
+        let y = place(mut view.left, key)
+        let end = place(mut view.middle, source)
+        view.paths.push_str("<path class=\"from-f\" stroke=\"#ff928a\" d=\"M 134 $y C 218 $y 218 $end 302 $end\"/>")
+    } else {
+        if view.right.len() >= 10 && !view.right.contains(key) { return }
+        let y = place(mut view.right, key)
+        let end = place(mut view.middle, source)
+        view.paths.push_str("<path class=\"from-h\" stroke=\"#c3a9ed\" d=\"M 586 $y C 502 $y 502 $end 418 $end\"/>")
+    }
+    view.count += 1
+}
+
+priv fn nodes(mut out: std.bytes.Bytes, column: Map<str, u64>, x: u64, kind: str) {
+    for key in column.keys_view() {
+        let y = column.lookup(key) ?? 24
+        out.push_str("<a class=\"$kind\" href=\"#$key\" aria-label=\"Open $key\"><rect x=\"$x\" y=\"${y - 16}\" width=\"116\" height=\"32\" rx=\"8\"/><text x=\"${x + 58}\" y=\"${y + 5}\">$key</text></a>")
+    }
+}
+
+priv fn diagram(view: Preview, total: u64) -> str {
+    if total == 0 { return "<p>No resolved connections yet. The cards below show any unresolved citations.</p>" }
+    let height = 46 * std.num.max(view.middle.len(), std.num.max(view.left.len(), view.right.len())) + 2
+    let out = std.bytes.Bytes.new()
+    out.push_str(r#"<section class="card network" id="network" aria-label="Citation diagram">"#)
+    if view.count < total { out.push_str("<p>Preview: ${view.count} of $total connections · Up to 10 nodes per column. All records appear below.</p>") }
+    if !view.left.is_empty() && !view.right.is_empty() {
+        out.push_str(r#"<input type="radio" name="edges" id="all-edges" checked><label for="all-edges">All links</label><input type="radio" name="edges" id="only-f"><label for="only-f">Findings</label><input type="radio" name="edges" id="only-h"><label for="only-h">Hypotheses</label>"#)
+    }
+    out.push_str("<div class=\"plot\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 $height\" width=\"720\" height=\"$height\" aria-label=\"Findings, evidence and hypotheses\"><g fill=\"none\" stroke-width=\"2\">")
+    out.push_str(view.paths.to_str() ?? "")
+    out.push_str("</g>")
+    nodes(mut out, view.left, 18, "from-f")
+    nodes(mut out, view.middle, 302, "source")
+    nodes(mut out, view.right, 586, "from-h")
+    out.push_str("</svg></div><small>F · Finding &nbsp; E · Evidence &nbsp; H · Hypothesis</small></section>")
+    out.to_str() ?? ""
 }
 
 priv fn escape(text: str) -> str {
@@ -29,6 +89,7 @@ priv fn connect(mut graph: Graph, key: str, ids: Vec<str>) -> str {
             refs.push(key.clone())
             graph.incoming.insert(pos, move refs)
             graph.edges += 1
+            add_edge(mut graph.preview, key, pos)
             links.push_str("<a href=\"#E${pos + 1}\">→ E${pos + 1}</a>")
         } else {
             links.push_str("<span class=\"issue\">Missing: ${escape(id)}</span>")
@@ -76,12 +137,23 @@ pub fn render(st: blood_craft_anything.evidence.InvestigationState) -> str {
     }
     let html = std.bytes.Bytes.new()
     html.push_str(r#"<main class="reader"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a><a href="/map">Refresh</a></nav><h1>Evidence map</h1>"#)
-    html.push_str("<p>${graph.edges} connections · Follow a numbered link to highlight a related record. A link indicates a citation, not confirmation.</p><div class=\"map-grid\">")
+    html.push_str("<p>${graph.edges} connections · Follow a numbered link to highlight a related record. A link indicates a citation, not confirmation.</p>")
+    html.push_str(diagram(graph.preview, graph.edges))
+    html.push_str("<div class=\"map-grid\">")
     html.push_str(column("Findings", st.findings.len(), findings))
     html.push_str(column("Evidence", st.evidence.len(), sources))
     html.push_str(column("Hypotheses", st.hypotheses.len(), hypotheses))
-    html.push_str("</div></main>")
+    html.push_str("</div><a href=\"/map\">Back to map</a></main>")
     html.to_str() ?? ""
+}
+
+test "diagram caps nodes without losing links between already visible nodes" {
+    let view = Preview {}
+    for i in 0..11 { add_edge(mut view, "F${i + 1}", i) }
+    add_edge(mut view, "H1", 10)
+    add_edge(mut view, "H2", 0)
+    let html = diagram(view, 13)
+    assert html.contains("11 of 13") && !html.contains("#E11") && !html.contains("#H1") && html.contains("#H2")
 }
 
 test "map links both ways without guessing ambiguous sources or counting duplicate edges" {
@@ -92,6 +164,7 @@ test "map links both ways without guessing ambiguous sources or counting duplica
     st.findings.push(blood_craft_anything.evidence.Finding { id: "f", statement: "Draft", evidence_ids: ["source", "dup", "missing", " "] })
     st.hypotheses.push(blood_craft_anything.evidence.Hypothesis { id: "h", claim: "Claim", prediction: "Prediction", evidence_ids: ["source", "source"] })
     let page = render(st)
+    assert page.contains("<svg") && page.contains("id=\"only-f\"") && !page.contains("<script")
     assert page.contains("2 connections") && page.contains("#F1") && page.contains("#H1")
     assert page.contains("#E1") && !page.contains("#E2") && !page.contains("#E3")
     assert page.contains("Missing: missing") && page.contains("Ambiguous: dup") && page.contains("Blank reference")

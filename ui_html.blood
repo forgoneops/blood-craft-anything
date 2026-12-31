@@ -385,6 +385,18 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
 .map-grid article { margin:12px 0; border-left:3px solid #82cabb; overflow-wrap:anywhere; scroll-margin-top:16px; }
 .map-grid section:first-child article { border-color:var(--blush); }
 .map-grid section:last-child article { border-color:#c3a9ed; }
+.network { text-align:center; margin-bottom:22px; min-width:0; }
+.network input { width:auto; accent-color:var(--blush); }
+.network label { display:inline-block; padding:8px; cursor:pointer; }
+.network .plot { overflow-x:auto; margin:12px auto; }
+.network svg { display:block; margin:auto; max-width:none; }
+.network a { color:#82cabb; }
+.network a.from-f { color:#ff928a; }
+.network a.from-h { color:#c3a9ed; }
+.network rect { fill:#19191d; stroke:currentColor; }
+.network text { fill:#fafafa; font:600 14px monospace; text-anchor:middle; }
+.network a:hover rect, .network a:focus-visible rect { stroke-width:3; fill:#38343b; }
+#only-f:checked ~ .plot .from-h, #only-h:checked ~ .plot .from-f { display:none; }
 .map-grid article:target { outline:2px solid var(--blush); outline-offset:3px; }
 .map-grid a, .map-grid .issue { display:inline-block; padding:6px 9px; margin:4px 4px 0 0; background:var(--elevated); border-radius:5px; }
 .map-grid a:focus-visible { outline:2px solid currentColor; }

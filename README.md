@@ -185,7 +185,7 @@ Use `--` before filenames that start with `--`. Unknown commands and options exi
 
 ## Evidence map
 
-Choose **Map** next to Evidence Ledger or open `/map`. Follow numbered links between findings, evidence and hypotheses. Each evidence card links back to every referencing node, including drafts. Duplicate references on one node produce one edge. Missing, blank or ambiguous references produce warnings instead of guessed links. A connection is not proof or endorsement. Map numbers refer to the current view; refresh after edits. The map is read-only and requires no JavaScript.
+Choose **Map** next to Evidence Ledger or open `/map`. Follow numbered links between findings, evidence and hypotheses. Select an SVG node to jump to its card. The diagram previews up to ten connected nodes per column. When both link types are visible, filter the diagram by findings or hypotheses without hiding the full cards below. Each evidence card links back to every referencing node, including drafts. Duplicate references on one node produce one edge. Missing, blank or ambiguous references produce warnings instead of guessed links. A connection is not proof or endorsement. Map numbers refer to the current view; refresh after edits. The map is read-only and requires no JavaScript.
 
 ## Under the hood
 
