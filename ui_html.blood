@@ -15,6 +15,16 @@ pub fn ledger_html(st: blood_craft_anything.evidence.InvestigationState) -> str 
     render_workspace(st, false, [], true)
 }
 
+priv fn journal_date(entry: blood_craft_anything.evidence.JournalEntry) -> str {
+    if !entry.unix_time || entry.timestamp_ms == 0 || entry.timestamp_ms > std.i64.MAX.to_u64() / 1_000_000 {
+        return ""
+    }
+    let t = std.time.Timestamp { ns: entry.timestamp_ms.to_i64() * 1_000_000 }
+    let stamp = std.time.format_rfc3339(t)
+    let label = stamp[0..19].clone().replace("T", " ")
+    " · <time datetime=\"$stamp\">$label UTC</time>"
+}
+
 // Legacy timestamps may be monotonic nanoseconds, not wall-clock milliseconds.
 // Preserve append order even across restarts and sequence rollover.
 priv fn timeline(st: blood_craft_anything.evidence.InvestigationState) -> str {
@@ -36,7 +46,7 @@ priv fn timeline(st: blood_craft_anything.evidence.InvestigationState) -> str {
         let kind = if entry.ok { "success" } else { "failure" }
         let tool = blood_craft_anything.report_html.esc_html(entry.tool)
         let summary = blood_craft_anything.report_html.esc_html(entry.summary)
-        rows.push_str("<li class=\"$kind\"><strong>$status</strong> $tool <small class=\"muted mono\">#${entry.seq}</small><div>$summary</div></li>")
+        rows.push_str("<li class=\"$kind\"><strong>$status</strong> $tool <small class=\"muted mono\">#${entry.seq}${journal_date(entry)}</small><div>$summary</div></li>")
     }
     out.push("<p>${n - start} recent events · $failed failed · Newest first</p>")
     if failed > 0 && failed < n - start {
@@ -53,6 +63,9 @@ test "history renders escaped events newest first with a failure filter" {
     blood_craft_anything.evidence.append_journal(mut st, "first", "ok", true, 1000)
     blood_craft_anything.evidence.append_journal(mut st, "<last>", "<script>", false, std.u64.MAX)
     let page = ledger_html(st)
+    assert page.contains("1970-01-01 00:00:01 UTC") && page.split("<time ").len() == 2
+    let old = std.json.decode<blood_craft_anything.evidence.JournalEntry>(r#"{"seq":7,"tool":"note","summary":"ok","ok":true,"timestamp_ms":1700000000000}"#)?
+    assert journal_date(old).is_empty()
     assert page.contains("Show failures only") && page.contains("2 recent events · 1 failed")
     assert page.contains("&lt;script&gt;") && !page.contains("<script")
     assert page.find("&lt;last&gt;")? < page.find("OK</strong> first")?

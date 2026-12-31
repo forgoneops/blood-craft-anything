@@ -108,6 +108,7 @@ pub struct JournalEntry {
     pub summary: str
     pub ok: bool
     pub timestamp_ms: u64 = 0
+    pub unix_time: bool = false
 }
 
 @derive(std.Json, Eq, Show)
@@ -325,6 +326,12 @@ pub fn write_handoff(mut state: InvestigationState, note: str) {
     state.revision += 1
 }
 
+pub fn wall_ms() -> u64 needs { std.sys.Clock } {
+    let t = std.sys.Clock.wall()
+    if t.ns <= 0 { return 0 }
+    t.ns.to_u64() / 1_000_000
+}
+
 pub fn append_journal(mut state: InvestigationState, tool: str, summary: str, ok: bool, now_ms: u64) {
     let n = state.journal.len()
     let seq = if n == 0 || state.journal[n - 1].seq == std.u64.MAX { 1 } else { state.journal[n - 1].seq + 1 }
@@ -334,6 +341,7 @@ pub fn append_journal(mut state: InvestigationState, tool: str, summary: str, ok
         summary: summary.trim(),
         ok,
         timestamp_ms: now_ms,
+        unix_time: now_ms > 0,
     })
     retain_journal(mut state)
 }

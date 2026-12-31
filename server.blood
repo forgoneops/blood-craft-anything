@@ -127,7 +127,7 @@ pub layer CraftApp(
             }
             3 => {
                 let body = req.json<ToolDispatchRequest>() catch { http.Answered { answer } => return harden(answer) }
-                let now = std.sys.Clock.now()
+                let now = blood_craft_anything.evidence.wall_ms()
                 std.sync.Shared.with_mutex(state, { mut st =>
                     let res = blood_craft_anything.engine.dispatch(mut st, body.tool_id, body.args_json, now)
                     let code = dispatch_status(res)
