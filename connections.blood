@@ -1,0 +1,174 @@
+namespace blood_craft_anything.connections
+
+priv struct Graph {
+    selected: blood_craft_anything.evidence.ReportSelection
+    incoming: Map<u64, Vec<str>> = Map.new<u64, Vec<str>>()
+    edges: u64 = 0
+    preview: Preview = Preview {}
+}
+
+// Admit both ends together so clipping cannot leave an edge pointing into empty space.
+priv struct Preview {
+    left: Map<str, u64> = Map.new<str, u64>()
+    middle: Map<str, u64> = Map.new<str, u64>()
+    right: Map<str, u64> = Map.new<str, u64>()
+    paths: std.bytes.Bytes = std.bytes.Bytes.new()
+    count: u64 = 0
+}
+
+priv fn place(mut nodes: Map<str, u64>, key: str) -> u64 {
+    if nodes.lookup(key) is .Some(y) { return y }
+    let y = 24 + nodes.len() * 46
+    nodes.insert(key.clone(), y)
+    y
+}
+
+priv fn add_edge(mut view: Preview, key: str, pos: u64) {
+    let source = "E${pos + 1}"
+    if view.middle.len() >= 10 && !view.middle.contains(source) { return }
+    if key.starts_with("F") {
+        if view.left.len() >= 10 && !view.left.contains(key) { return }
+        let y = place(mut view.left, key)
+        let end = place(mut view.middle, source)
+        view.paths.push_str("<path class=\"from-f\" stroke=\"#ff928a\" d=\"M 108 $y C 234 $y 234 $end 360 $end\"/>")
+    } else {
+        if view.right.len() >= 10 && !view.right.contains(key) { return }
+        let y = place(mut view.right, key)
+        let end = place(mut view.middle, source)
+        view.paths.push_str("<path class=\"from-h\" stroke=\"#c3a9ed\" d=\"M 612 $y C 486 $y 486 $end 360 $end\"/>")
+    }
+    view.count += 1
+}
+
+priv fn nodes(mut out: std.bytes.Bytes, column: Map<str, u64>, kind: str) {
+    for key in column.keys_view() {
+        let y = column.lookup(key) ?? 24
+        out.push_str("<a class=\"$kind\" href=\"#$key\" style=\"top:${y - 22}px\" aria-label=\"Open $key\">$key</a>")
+    }
+}
+
+priv fn diagram(view: Preview, total: u64) -> str {
+    if total == 0 { return "<p>No resolved connections yet. The cards below show any unresolved citations.</p>" }
+    let height = 46 * std.num.max(view.middle.len(), std.num.max(view.left.len(), view.right.len())) + 2
+    let out = std.bytes.Bytes.new()
+    out.push_str(r#"<section class="card network" id="network" aria-label="Citation diagram">"#)
+    if view.count < total { out.push_str("<p>Preview: ${view.count} of $total connections · Up to 10 nodes per column. All records appear below.</p>") }
+    if !view.left.is_empty() && !view.right.is_empty() {
+        out.push_str(r#"<input type="radio" name="edges" id="all-edges" checked><label for="all-edges">All links</label><input type="radio" name="edges" id="only-f"><label for="only-f">Findings</label><input type="radio" name="edges" id="only-h"><label for="only-h">Hypotheses</label>"#)
+    }
+    // Scale only the paths. HTML links keep their text size and touch height on narrow screens.
+    out.push_str("<div class=\"plot\" style=\"height:${height}px\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 $height\" preserveAspectRatio=\"none\" width=\"100%\" height=\"$height\" aria-hidden=\"true\"><g fill=\"none\" stroke-width=\"2\">")
+    out.push_str(view.paths.to_str() ?? "")
+    out.push_str("</g></svg>")
+    nodes(mut out, view.left, "from-f")
+    nodes(mut out, view.middle, "source")
+    nodes(mut out, view.right, "from-h")
+    out.push_str("</div><small>F · Finding &nbsp; E · Evidence &nbsp; H · Hypothesis</small></section>")
+    out.to_str() ?? ""
+}
+
+priv fn escape(text: str) -> str {
+    blood_craft_anything.report_html.esc_html(text)
+}
+
+priv fn card(key: str, id: str, body: str) -> str {
+    "<article class=\"card\" tabindex=\"-1\" id=\"$key\"><strong>$key · ${escape(id)}</strong><p>${escape(body)}</p>"
+}
+
+priv fn connect(mut graph: Graph, key: str, ids: Vec<str>) -> str {
+    let links = std.bytes.Bytes.new()
+    let seen = Set.new<str>()
+    if ids.is_empty() { return "<span class=\"muted\">No sources</span>" }
+    for id in ids {
+        if !seen.insert(id.clone()) { continue }
+        if id.trim().is_empty() {
+            links.push_str("<span class=\"issue\">Blank reference</span>")
+        } else if graph.selected.ambiguous.contains(id) {
+            links.push_str("<span class=\"issue\">Ambiguous: ${escape(id)}</span>")
+        } else if graph.selected.positions.lookup(id) is .Some(pos) {
+            let refs: Vec<str> = graph.incoming.remove(pos) ?? []
+            refs.push(key.clone())
+            graph.incoming.insert(pos, move refs)
+            graph.edges += 1
+            add_edge(mut graph.preview, key, pos)
+            links.push_str("<a href=\"#E${pos + 1}\">→ E${pos + 1}</a>")
+        } else {
+            links.push_str("<span class=\"issue\">Missing: ${escape(id)}</span>")
+        }
+    }
+    links.to_str() ?? ""
+}
+
+priv fn column(title: str, count: u64, cards: std.bytes.Bytes) -> str {
+    let body = if count == 0 { "<p class=\"muted\">No records yet</p>" } else { cards.to_str() ?? "" }
+    "<section><h2>$title ($count)</h2>$body</section>"
+}
+
+pub fn render(st: blood_craft_anything.evidence.InvestigationState) -> str {
+    let graph = Graph { selected: blood_craft_anything.evidence.select_findings(st) }
+    let findings = std.bytes.Bytes.new()
+    let hypotheses = std.bytes.Bytes.new()
+    let sources = std.bytes.Bytes.new()
+    let eligible = Set.new<u64>()
+    for pos in graph.selected.rows { let _ = eligible.insert(pos) }
+    for i in 0..st.findings.len() {
+        let row = st.findings[i]
+        let key = "F${i + 1}"
+        findings.push_str(card(key, row.id, row.statement))
+        findings.push_str(connect(mut graph, key, row.evidence_ids))
+        if eligible.contains(i) {
+            findings.push_str("<a href=\"/ledger#finding-$i\">Ledger</a>")
+        } else { findings.push_str("<p class=\"muted\">Excluded from reports</p>") }
+        findings.push_str("</article>")
+    }
+    for i in 0..st.hypotheses.len() {
+        let row = st.hypotheses[i]
+        let key = "H${i + 1}"
+        hypotheses.push_str(card(key, row.id, row.claim))
+        hypotheses.push_str(connect(mut graph, key, row.evidence_ids))
+        hypotheses.push_str("</article>")
+    }
+    for i in 0..st.evidence.len() {
+        let row = st.evidence[i]
+        sources.push_str(card("E${i + 1}", row.id, row.summary))
+        if graph.incoming.remove(i) is .Some(refs) {
+            for key in refs { sources.push_str("<a href=\"#$key\">← $key</a>") }
+        } else { sources.push_str("<span class=\"muted\">No resolved links </span>") }
+        sources.push_str("<a href=\"/ledger#record-$i\">Ledger</a></article>")
+    }
+    let html = std.bytes.Bytes.new()
+    html.push_str(r#"<main class="reader" id="map-top"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a><a href="/map">Refresh</a></nav><h1>Evidence map</h1>"#)
+    html.push_str("<p>${graph.edges} connections · Follow a numbered link to highlight a related record. A link indicates a citation, not confirmation.</p>")
+    html.push_str(diagram(graph.preview, graph.edges))
+    html.push_str("<div class=\"map-grid\">")
+    html.push_str(column("Findings", st.findings.len(), findings))
+    html.push_str(column("Evidence", st.evidence.len(), sources))
+    html.push_str(column("Hypotheses", st.hypotheses.len(), hypotheses))
+    html.push_str("</div><a href=\"#map-top\">Back to map</a></main>")
+    html.to_str() ?? ""
+}
+
+test "diagram caps nodes without losing links between already visible nodes" {
+    let view = Preview {}
+    for i in 0..11 { add_edge(mut view, "F${i + 1}", i) }
+    add_edge(mut view, "H1", 10)
+    add_edge(mut view, "H2", 0)
+    let html = diagram(view, 13)
+    assert html.contains("11 of 13") && !html.contains("#E11") && !html.contains("#H1") && html.contains("#H2")
+}
+
+test "map links both ways without guessing ambiguous sources or counting duplicate edges" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    for id in ["source", "dup", "dup"] {
+        st.evidence.push(blood_craft_anything.evidence.EvidenceRecord { id: id.clone(), source_tool: "note", summary: "<script>" })
+    }
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "f", statement: "Draft", evidence_ids: ["source", "dup", "missing", " "] })
+    st.hypotheses.push(blood_craft_anything.evidence.Hypothesis { id: "h", claim: "Claim", prediction: "Prediction", evidence_ids: ["source", "source"] })
+    let page = render(st)
+    assert page.contains("<svg") && page.contains("id=\"only-f\"") && !page.contains("<script")
+    assert page.contains("2 connections") && page.contains("#F1") && page.contains("#H1")
+    assert page.contains("#E1") && !page.contains("#E2") && !page.contains("#E3")
+    assert page.contains("Missing: missing") && page.contains("Ambiguous: dup") && page.contains("Blank reference")
+    assert page.contains("Excluded from reports") && !page.contains("/ledger#finding-")
+    assert page.contains("&lt;script&gt;") && !page.contains("<script")
+}

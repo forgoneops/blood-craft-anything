@@ -92,6 +92,7 @@ pub layer CraftApp(
         b.add(.Get, "/reel/workspace", 25)?
         b.add(.Get, "/killsh0t/workspace", 35)?
         blood_craft_anything.reel.routes_for_editor(mut b)?
+        b.add(.Get, "/map", 12)?
         b.add(.Get, "/api/health", 1)?
         b.add(.Get, "/api/investigation", 2)?
         b.add(.Post, "/api/tool", 3)?
@@ -190,6 +191,12 @@ pub layer CraftApp(
                     blood_craft_anything.report_html.render_report_html(st.investigation)
                 })
                 harden(http.Response.text(200, move html).with_content_type("text/html; charset=utf-8"))
+            }
+            12 => {
+                let page = std.sync.Shared.with_mutex(state, { st =>
+                    blood_craft_anything.ui_html.evidence_map(st.investigation)
+                })
+                harden(http.Response.text(200, move page).with_content_type("text/html; charset=utf-8"))
             }
             _ => harden(http.Response.error_json(404, "not_found", "Unknown route"))
         }
