@@ -1,6 +1,7 @@
 # Compiled native binaries
 /blood-craft-anything
 /bloodreel-notes
+/killsh0t-notes
 *.o
 *.a
 *.so
