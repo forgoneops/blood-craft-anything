@@ -191,6 +191,87 @@ test "ledger links only unique sources and identifies excluded references" {
 /// Embedded BloodCraft Anything Workbench UI (Scythed UI).
 /// Apple HIG Clarity & Deference + WebGL2 ambient film-grain/crimson shader + asymmetric 45-deg cut corners.
 /// Zero innerHTML, full keyboard navigation (Cmd/Ctrl+K Command Palette, Ctrl+1..5 tabs), prefers-reduced-motion safe.
+priv fn excerpt(text: str, needle: str) -> str {
+    if text.len() <= 480 { return text.clone() }
+    // Simple lowercase may change UTF-8 byte lengths. Map the match back to the original.
+    let folded = std.text.lower(text)
+    let offset = folded.find(needle) ?? 0
+    let original: u64 = 0
+    for _ in folded[0..offset].chars() {
+        original += std.text.scalar_len(text.byte(original))
+    }
+    let start = if original > 72 { text.floor_char_boundary(original - 72) } else { 0 }
+    let end = text.floor_char_boundary(std.num.min(text.len(), start + 480))
+    let left = if start > 0 { "…" } else { "" }
+    let right = if end < text.len() { "…" } else { "" }
+    "$left${text[start..end]}$right"
+}
+
+priv struct SearchResults {
+    rows: std.bytes.Bytes
+    count: u64 = 0
+    needle: str
+}
+
+priv fn hit(mut results: SearchResults, kind: str, id: str, text: str, anchor: Option<str>) {
+    let needle = results.needle
+    if !std.text.lower(id).contains(needle) && !std.text.lower(text).contains(needle) { return }
+    results.count += 1
+    if results.count > 50 { return }
+    results.rows.push_str(item(kind, excerpt(id, needle), excerpt(text, needle)))
+    if anchor is .Some(target) {
+        results.rows.push_str("<a href=\"/ledger#$target\">Open in ledger</a>")
+    }
+}
+
+pub fn knowledge_html(st: blood_craft_anything.evidence.InvestigationState, query: str) -> str {
+    let html = page_head().replace("Workbench", "Knowledge")
+    html.push(r#"<main class="reader"><nav class="citations"><a href="/">Workbench</a><a href="/ledger">Ledger</a></nav><h1>Knowledge</h1><section class="card" style="overflow-wrap:anywhere"><form action="/knowledge" method="post" role="search" autocomplete="off"><label for="term">Search this investigation</label><input id="term" name="q" type="search" required maxlength="256" placeholder="Phrase or record ID" value=""#)
+    html.push(blood_craft_anything.report_html.esc_html(query))
+    html.push(r#""><div class="citations"><button type="submit">Search</button><a href="/knowledge">Clear</a></div></form><p class="muted">Evidence summaries, findings, hypotheses, questions and handoff. Up to 256 UTF-8 bytes.</p>"#)
+    let needle = std.text.lower(query.trim())
+    if !needle.is_empty() {
+        let results = SearchResults { rows: std.bytes.Bytes.new(), needle }
+        let selected = blood_craft_anything.evidence.select_findings(st)
+        let cited = Set.new<u64>()
+        for idx in selected.rows { cited.insert(idx) }
+        for i in 0..st.findings.len() {
+            let row = st.findings[i]
+            let ok = cited.contains(i)
+            hit(mut results, if ok { "Cited finding" } else { "Finding · Needs review" }, row.id, row.statement, if ok { .Some("finding-$i") } else { .None })
+        }
+        for i in 0..st.evidence.len() {
+            let row = st.evidence[i]
+            hit(mut results, "Evidence", row.id, row.summary, .Some("record-$i"))
+        }
+        for row in st.hypotheses { hit(mut results, "Hypothesis", row.id, row.claim, .None) }
+        for row in st.unknowns { hit(mut results, "Question", row.id, row.question, .None) }
+        hit(mut results, "Handoff", "", st.handoff, .None)
+        let count = results.count
+        if count == 0 { html.push("<p>No matches. Try a shorter phrase or an ID.</p>") }
+        else if count > 50 { html.push("<p>First 50 of $count matches. Narrow your search.</p>") }
+        else { html.push("<p>Matches: $count</p>") }
+        html.push(results.rows.to_str() ?? "")
+    }
+    html.push("</section></main></body></html>")
+    html
+}
+
+test "knowledge search separates draft findings from linked evidence and escapes notes" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    st.evidence.push(blood_craft_anything.evidence.EvidenceRecord { id: "ev-1", source_tool: "note", summary: "Café <script>" })
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "draft", statement: "CAFÉ" })
+    for i in 0..300 { st.handoff.push("İ") }
+    st.handoff.push("Milestone")
+    assert knowledge_html(st, "milestone").contains("Milestone")
+    let page = knowledge_html(st, "café")
+    assert page.contains("Matches: 2") && page.contains("Needs review")
+    assert page.contains("/ledger#record-0") && !page.contains("/ledger#finding-0")
+    assert page.contains("&lt;script&gt;") && !page.contains("<script")
+    assert knowledge_html(st, "EV-1").contains("Matches: 1")
+    assert knowledge_html(st, "<script>").contains("value=\"&lt;script&gt;\"")
+}
+
 priv fn page_head() -> str {
     r#"<!DOCTYPE html>
 <html lang="en">
@@ -474,6 +555,7 @@ pub fn index_html() -> str {
     <button class="nav" data-tab="cmp" type="button"><span><span class="nav-num">04</span>Compare &amp; Oracle</span></button>
     <button class="nav" data-tab="tools" type="button"><span><span class="nav-num">05</span>Toolsets &amp; MCP</span></button>
     <a class="nav" href="/killsh0t"><span><span class="nav-num">06</span>killsh0t</span></a>
+    <a class="nav" href="/knowledge"><span><span class="nav-num">07</span>Knowledge</span></a>
     <div class="sidebar-foot">
       <div class="mode-pill"><span class="dot" id="modeDot"></span><span id="modeBadge">MODE: CLEAN ROOM</span></div>
       <button class="ghost" id="btnToggleDeep" type="button" style="width:100%;margin-top:8px">ENABLE DEEP MODE</button>
