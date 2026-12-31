@@ -1,6 +1,6 @@
 namespace blood_craft_anything.report_html
 
-priv fn esc_html(s: str) -> str {
+pub fn esc_html(s: str) -> str {
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }
 
