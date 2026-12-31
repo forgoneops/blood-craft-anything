@@ -338,7 +338,7 @@ pub fn append_journal(mut state: InvestigationState, tool: str, summary: str, ok
 /// Renders an evidence-grounded Markdown investigation report built strictly from recorded findings.
 pub fn render_report_markdown(state: InvestigationState) -> str {
     let out = std.bytes.Bytes.new()
-    out.push_str("# Blood Craft Anything — Investigation Report\n\n")
+    out.push_str("# BloodCraft Anything — Investigation Report\n\n")
     if !state.brief.question.is_empty() {
         out.push_str("## Brief\n- **Question:** ${state.brief.question}\n")
         if !state.brief.purpose.is_empty() { out.push_str("- **Purpose:** ${state.brief.purpose}\n") }
@@ -381,7 +381,6 @@ priv struct SarifResult {
 @derive(std.Json)
 priv struct SarifDriver {
     name: str
-    version: str
     informationUri: str
 }
 
@@ -415,8 +414,7 @@ pub fn render_report_sarif(state: InvestigationState) -> str {
     let run = SarifRun {
         tool: SarifTool {
             driver: SarifDriver {
-                name: "Blood Craft Anything",
-                version: "4.0.0",
+                name: "BloodCraft Anything",
                 informationUri: "https://github.com/forgoneops/blood-craft-anything",
             },
         },
@@ -498,6 +496,6 @@ test "evidence store enforces evidence-backed findings and renders report" {
     assert md.contains("ev-1")
     let sarif = render_report_sarif(st)
     assert sarif.contains("\"version\":\"2.1.0\"")
-    assert sarif.contains("Blood Craft Anything")
+    assert sarif.contains("BloodCraft Anything")
     assert sarif.contains("x86_64 Linux ELF binary")
 }

@@ -1,6 +1,6 @@
 namespace blood_craft_anything
 
-pub const VERSION: str = "5"
+pub const BUILD_LABEL: str = "dev"
 pub const DEFAULT_PORT: u16 = 4174
 
 priv struct CliConfig {
@@ -141,11 +141,11 @@ pub fn main() -> u8 {
         pol.write_root = cfg.data_dir.clone()
         match cfg.command {
             "version" => {
-                std.sys.Stdio.write_out("BloodCraft Anything ${VERSION} (Blood native)\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("BloodCraft Anything (Blood native)\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "--help" | "-h" => {
-                std.sys.Stdio.write_out("BloodCraft Anything ${VERSION}\nUsage: blood-craft-anything COMMAND [OPTIONS] [--] [ARGS]\nWorkspace: doctor (default), serve, mcp, report (Markdown), report-html, sarif\nOptions: --data-dir DIR, --port N, --read-root DIR, --agent NAME, --deep, --all-tools, --version, --help\nCommands: ai-model, api-discover, apk-perms, apple-entitlements, ar-list, arm64-pseudo-c, arm64-scan, asar, attack-surface, b64-harvest, batch-audit, behavior-observe, behavior-verify, bleed, bplist, build-blood, byte-search, carve, cbor-decode, certs, checksec, compare, config-audit, council, craft, demangle, design-tokens, dex, disasm, doctor, dotnet, dwarf-lines, elf-rwx, elf-sections, engines, export-skill, extract-taste, full-audit, game-archive, ghidra, git-forensics, graph, graph-svg, har-map, harness, hash-file, heatmap, hexdump, imphash, iocs, isa-audit, java-class, js-scan, jwt-inspect, macho, mcp, msgpack-decode, oracle, patch-diff, pcap, pdf-inspect, pe-imports, pe-sections, pipeline, poison-scan, port, port-ir, proto-decode, pseudo-c, pyc, reaproof, rebuild-check, regex-scan, report, report-html, rizin-funcs, runtime, sarif, sarif-audit, sbom, serve, sourcemap, sqlite, sqlite-pure, strings, strings-stats, swift-symbols, symbols, tar-cpio, tls-scan, triage, ui-audit, version, wasm, web-html, web-links, web-md, web-meta, web-shot, x86-scan, xor-scan, xrefs, yara, zip\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("BloodCraft Anything\nUsage: blood-craft-anything COMMAND [OPTIONS] [--] [ARGS]\nWorkspace: doctor (default), serve, mcp, report (Markdown), report-html, sarif\nOptions: --data-dir DIR, --port N, --read-root DIR, --agent NAME, --deep, --all-tools, --version, --help\nCommands: ai-model, api-discover, apk-perms, apple-entitlements, ar-list, arm64-pseudo-c, arm64-scan, asar, attack-surface, b64-harvest, batch-audit, behavior-observe, behavior-verify, bleed, bplist, build-blood, byte-search, carve, cbor-decode, certs, checksec, compare, config-audit, council, craft, demangle, design-tokens, dex, disasm, doctor, dotnet, dwarf-lines, elf-rwx, elf-sections, engines, export-skill, extract-taste, full-audit, game-archive, ghidra, git-forensics, graph, graph-svg, har-map, harness, hash-file, heatmap, hexdump, imphash, iocs, isa-audit, java-class, js-scan, jwt-inspect, macho, mcp, msgpack-decode, oracle, patch-diff, pcap, pdf-inspect, pe-imports, pe-sections, pipeline, poison-scan, port, port-ir, proto-decode, pseudo-c, pyc, reaproof, rebuild-check, regex-scan, report, report-html, rizin-funcs, runtime, sarif, sarif-audit, sbom, serve, sourcemap, sqlite, sqlite-pure, strings, strings-stats, swift-symbols, symbols, tar-cpio, tls-scan, triage, ui-audit, version, wasm, web-html, web-links, web-md, web-meta, web-shot, x86-scan, xor-scan, xrefs, yara, zip\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "elf-sections" => {
@@ -286,7 +286,7 @@ pub fn main() -> u8 {
                 let engs = blood_craft_anything.ioc_bridges.probe_re_engines()
                 let found_n: u64 = 0
                 for e in engs { if e.found { found_n += 1 } }
-                std.sys.Stdio.write_out("blood-craft-anything doctor\n  version: ${VERSION}\n  data_dir: ${cfg.data_dir}\n  tools_registered: ${tools.len()}\n  re_engines_found: ${found_n}/${engs.len()}\n  deep_mode: ${cfg.deep_mode}\n  status: OK\n") catch { std.sys.IoError { .. } => return 1u8 }
+                std.sys.Stdio.write_out("blood-craft-anything doctor\n  data_dir: ${cfg.data_dir}\n  tools_registered: ${tools.len()}\n  re_engines_found: ${found_n}/${engs.len()}\n  deep_mode: ${cfg.deep_mode}\n  status: OK\n") catch { std.sys.IoError { .. } => return 1u8 }
                 0u8
             }
             "iocs" => {
@@ -840,7 +840,7 @@ pub fn main() -> u8 {
                         std.sys.IoError { .. } => return 1u8
                     }
                     defer signals.close() ?? ()
-                    std.sys.Stdio.eprintln("Blood Craft Anything listening on http://127.0.0.1:${cfg.port}")
+                    std.sys.Stdio.eprintln("BloodCraft Anything listening on http://127.0.0.1:${cfg.port}")
                     http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue }) catch {
                         std.sys.IoError { .. } => return 1u8
                         e => { std.sys.Stdio.eprintln("route conflict: $e"); return 1u8 }

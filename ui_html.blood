@@ -9,7 +9,7 @@ pub fn index_html() -> str {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blood Craft Anything — Workbench</title>
+<title>BloodCraft Anything — Workbench</title>
 <style>
 :root {
   color-scheme: dark;
@@ -246,7 +246,7 @@ button.ghost:hover { border-color: var(--rim-red); color: var(--blush); backgrou
   <aside class="sidebar" aria-label="Workbench navigation">
     <div class="brand">
       <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 19L16 5c2.5 0 4.5 1.2 5 3.5-2.5-.4-4.6.4-6.2 2.2"/><path d="M13 10l4 5" stroke='#FFDDD4' stroke-width="1.6"/></svg></div>
-      <div><span class="brand-t">BLOODCRAFT</span><span class="brand-s">Anything · 5</span></div>
+      <div><span class="brand-t">BLOODCRAFT</span><span class="brand-s">Anything</span></div>
     </div>
     <button class="cmd-trigger" id="btnOpenPalette" type="button" aria-label="Open Command Palette">
       <span>Command Palette…</span><span class="kbd">⌘K</span>
