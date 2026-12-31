@@ -1,20 +1,5 @@
 namespace blood_craft_anything.mcp
 
-@derive(std.Json, Eq, Show)
-pub struct McpCallParams {
-    pub name: str = ""
-    pub arguments: str = ""
-    pub uri: str = ""
-}
-
-@derive(std.Json, Eq, Show)
-pub struct McpRequest {
-    pub jsonrpc: str = "2.0"
-    pub id: u64 = 0
-    pub method: str
-    pub params: McpCallParams = McpCallParams {}
-}
-
 @derive(std.Json)
 priv struct McpServerInfo {
     name: str
