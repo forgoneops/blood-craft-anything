@@ -236,7 +236,7 @@ test "mcp server complies with MCP 2024-11-05 initialize, ping, tools/list, obje
     provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Env.Empty } {
         std.sys.write_text("/bin.txt", "hello_craft_anything\n")?
         let pol = blood_craft_anything.clean_room.PolicyConfig { deep_mode: true }
-        let eng = blood_craft_anything.engine.init_engine("/mcp-bca", pol, true)?
+        let eng = blood_craft_anything.engine.init_engine("", pol, true)?
 
         let r1 = handle_line(mut eng, r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#, 1)
         assert r1.contains("\"protocolVersion\":\"2024-11-05\"") && r1.contains("\"version\":\"5.0.0\"")

@@ -142,7 +142,7 @@ test "HTTP workbench enforces loopback guards, clean room, and tool dispatch" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Process.Test, std.sys.Env.Empty } {
         std.sys.write_text("/app.wasm", "\x00asm\x01\x00\x00\x00")?
         let pol = blood_craft_anything.clean_room.default_policy()
-        let eng = blood_craft_anything.engine.init_engine("/bca-http", pol, true)?
+        let eng = blood_craft_anything.engine.init_engine("", pol, true)?
         let shared = std.sync.Shared.new_mutex(move eng)
         defer std.sync.Shared.release_mutex(move shared)
         provide { CraftApp(shared) } {
