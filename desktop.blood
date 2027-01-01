@@ -1,0 +1,245 @@
+namespace blood_craft_anything.desktop
+
+@derive(Copy, Eq)
+priv enum Page { Overview, Evidence, Findings, Knowledge, History, Reports }
+priv enum Msg { Go(Page), Query(str), Directory(str), Note(str), Create, Load, Snapshot, Next, Previous, Toggle }
+priv struct Row { title: str, body: str }
+priv struct State {
+    project: blood_craft_anything.evidence.InvestigationState
+    dir: str
+    input: str
+    page: Page = .Overview
+    note: str = ""
+    query: str = ""
+    status: str = ""
+    rows: Vec<Row> = []
+    start: u64 = 0
+    counts: bool = true
+}
+
+priv fn name(p: Page) -> str {
+    match p {
+        .Overview => "Overview"
+        .Evidence => "Evidence"
+        .Findings => "Findings"
+        .Knowledge => "Knowledge"
+        .History => "History"
+        .Reports => "Reports"
+    }
+}
+
+priv fn add(mut rows: Vec<Row>, needle: str, title: str, body: str) {
+    if needle.is_empty() || std.text.lower(title).contains(needle) || std.text.lower(body).contains(needle) {
+        rows.push(Row { title: title.clone(), body: body.clone() })
+    }
+}
+
+priv fn collect(s: State) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    let p = s.project
+    let q = std.text.lower(s.query.trim())
+    if s.page == .Overview {
+        add(mut rows, "", "Saved workspace", s.dir)
+        if !p.brief.question.is_empty() { add(mut rows, "", "Brief", p.brief.question) }
+        if !p.handoff.is_empty() { add(mut rows, "", "Handoff", p.handoff) }
+        for t in p.targets { add(mut rows, "", "${t.format}   /   ${t.size_bytes} bytes", t.path) }
+        if p.targets.is_empty() { add(mut rows, "", "Open a project", "Enter a directory containing investigation.json above, then select Open. Snapshot copies the current saved project to a new directory.") }
+    }
+    if s.page == .Knowledge || s.page == .Evidence {
+        for e in p.evidence { add(mut rows, q, "${e.id}   /   ${e.source_tool}   /   ${e.coverage}", e.summary) }
+    }
+    if s.page == .Knowledge || s.page == .Findings {
+        let eligible = blood_craft_anything.evidence.select_findings(p)
+        let valid = Set.new<u64>()
+        for i in eligible.rows { let _ = valid.insert(i) }
+        for i in 0..p.findings.len() {
+            let f = p.findings[i]
+            let status = if valid.contains(i) { "Cited" } else { "Needs review" }
+            let refs = std.text.join(f.evidence_ids, ", ")
+            add(mut rows, q, "${f.id}   /   $status   $refs", f.statement)
+        }
+    }
+    if s.page == .Knowledge {
+        for h in p.hypotheses { add(mut rows, q, "Hypothesis   /   ${h.id}", h.claim) }
+        for u in p.unknowns { add(mut rows, q, "Question   /   ${u.id}", u.question) }
+        if !p.handoff.is_empty() { add(mut rows, q, "Handoff", p.handoff) }
+    }
+    if s.page == .History {
+        for i in 0..p.journal.len() {
+            let j = p.journal[p.journal.len() - 1 - i]
+            let result = if j.ok { "OK" } else { "Failed" }
+            add(mut rows, q, "#${j.seq}   /   $result   /   ${j.tool}", j.summary)
+        }
+    }
+    if s.page == .Reports {
+        let report = if s.counts { blood_craft_anything.evidence.render_summary(p) } else { blood_craft_anything.evidence.render_report_markdown(p) }
+        for line in report.lines() {
+            if !line.trim().is_empty() { add(mut rows, "", "", line) }
+        }
+    }
+    rows
+}
+
+priv fn refresh(mut s: State) {
+    s.start = 0
+    s.rows = collect(s)
+}
+
+priv fn file(dir: str) -> str { std.path.join_in(std.path.host_flavor(), dir, "investigation.json") }
+
+priv fn update(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Clock } {
+    match move msg {
+        .Go(page) => { s.page = page; s.query = ""; s.counts = true; refresh(mut s) }
+        .Query(q) => { s.query = q; refresh(mut s) }
+        .Directory(dir) => { s.input = dir; s.status = "" }
+        .Toggle => { s.counts = !s.counts; refresh(mut s) }
+        .Next => { if s.start + 20 < s.rows.len() { s.start += 20 } }
+        .Previous => { s.start = if s.start >= 20 { s.start - 20 } else { 0 } }
+        .Note(note) => s.note = note
+        .Create => {
+            let dest = s.input.trim()
+            if dest.is_empty() || s.note.trim().is_empty() {
+                s.status = "Enter a new directory and a first note."
+                return
+            }
+            let project = blood_craft_anything.evidence.default_state()
+            let draft = blood_craft_anything.evidence.EvidenceDraft { source_tool: "desktop.note", summary: s.note.clone() }
+            let now = blood_craft_anything.evidence.wall_ms()
+            let _ = blood_craft_anything.evidence.record_evidence(mut project, draft, now)
+            blood_craft_anything.evidence.append_journal(mut project, "desktop.note", "First note", true, now)
+            if (try std.sys.Fs.create_dir(dest)).is_err() {
+                s.status = "Choose an unused directory inside an existing folder. Nothing was replaced."
+                return
+            }
+            if (try blood_craft_anything.evidence.save_atomic(file(dest), project)).is_err() {
+                s.status = "Created the directory but could not save. Your note is still here."
+                return
+            }
+            s.dir = dest
+            s.project = project
+            s.note = ""
+            s.page = .Evidence
+            s.query = ""
+            s.status = "Project created. First note saved."
+            refresh(mut s)
+        }
+        .Load => {
+            let dir = s.input.trim()
+            if dir.is_empty() { s.status = "Enter a workspace directory."; return }
+            let .Ok(project) = try blood_craft_anything.evidence.load_saved(file(dir)) else {
+                s.status = "Cannot open investigation.json. The current view is unchanged."
+                return
+            }
+            s.project = project
+            s.dir = dir
+            s.status = "Loaded saved workspace."
+            s.query = ""
+            s.counts = true
+            refresh(mut s)
+        }
+        .Snapshot => {
+            let dest = s.input.trim()
+            if dest.is_empty() || dest == s.dir { s.status = "Enter a new destination directory first."; return }
+            if (try blood_craft_anything.evidence.snapshot(file(s.dir), dest)).is_ok() {
+                s.status = "Snapshot verified. Select Open to inspect the copy."
+            } else { s.status = "Snapshot failed. Check the saved source and choose a new directory." }
+        }
+    }
+}
+
+test "native workspace creates a first note without replacing an existing project" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        let s = State { project: blood_craft_anything.evidence.default_state(), dir: "/old", input: "/project", note: "First note" }
+        update(mut s, .Create)
+        assert s.page == .Evidence && s.rows.len() == 1
+        update(mut s, .Note("Keep draft"))
+        update(mut s, .Create)
+        assert s.note == "Keep draft"
+        update(mut s, .Load)
+        update(mut s, .Go(.Knowledge))
+        update(mut s, .Query("FIRST"))
+        assert s.rows.len() == 1 && s.rows[0].body == "First note"
+    }
+}
+
+priv fn ink() -> ui.Color { ui.Color.srgb(238, 238, 244, 1.0) }
+priv fn accent() -> ui.Color { ui.Color.srgb(255, 133, 109, 1.0) }
+priv fn panel() -> ui.Color { ui.Color.srgb(31, 32, 39, 1.0) }
+priv fn text(color: ui.Color, size: f32) -> ui.Style { ui.Style {}.with_color(color).with_font(ui.Font { size_pt: size }) }
+priv fn button(active: bool) -> ui.Style {
+    let bg = if active { accent() } else { ui.Color.srgb(48, 49, 59, 1.0) }
+    let fg = if active { ui.Color.srgb(22, 21, 23, 1.0) } else { ink() }
+    text(fg, 14.0).with_bg(bg).with_hover_bg(if active { bg } else { ui.Color.srgb(77, 65, 72, 1.0) }).with_pad_xy(14.0, 10.0).with_radius(7.0)
+}
+
+priv fn draw(s: State, mut v: ui.View<Msg>) {
+    let bg = v.style(ui.Style {}.with_bg(ui.Color.srgb(17, 18, 23, 1.0)))
+    let card = v.style(ui.Style {}.with_bg(panel()).with_radius(10.0))
+    let title = v.style(text(ink(), 26.0))
+    let brand = v.style(text(accent(), 16.0))
+    let body = v.style(text(ink(), 15.0))
+    let dim = v.style(text(ui.Color.srgb(178, 182, 198, 1.0), 14.0))
+    let normal = v.style(button(false))
+    let active = v.style(button(true))
+    let field = ui.FieldSpec { style: v.style(text(ink(), 15.0).with_bg(panel()).with_radius(7.0)), h: .Fixed { pt: 40.0 } }
+    v.col("root", ui.Box { h: .Fill, style: bg, gap: 16.0 }.with_pad_all(24.0)) { mut v =>
+        v.row("brand", ui.Box { gap: 20.0 }) { mut v =>
+            v.text("mark", "BLOODCRAFT   /   ANYTHING", brand)
+            v.text("revision", "LOCAL     /     Revision ${s.project.revision}", dim)
+        }
+        v.row("directory", ui.Box { gap: 8.0 }) { mut v =>
+            v.field("dir", "Workspace or new snapshot directory", s.input, field, { move t => Msg.Directory(t) })
+            v.button_styled("open", "Open", active, .Load)
+            v.button_styled("snapshot", "Snapshot", normal, .Snapshot)
+        }
+        if !s.status.is_empty() { v.text("status", s.status, brand) }
+        v.row("layout", ui.Box { h: .Fill, gap: 24.0 }) { mut v =>
+            v.col("rail", ui.Box { w: .Fixed { pt: 168.0 }, gap: 10.0 }) { mut v =>
+                for page in [Page.Overview, Page.Evidence, Page.Findings, Page.Knowledge, Page.History, Page.Reports] {
+                    v.button_styled(name(page), name(page), if page == s.page { active } else { normal }, .Go(page))
+                }
+            }
+            v.col("content", ui.Box { h: .Fill, gap: 14.0 }) { mut v =>
+                v.text("heading", name(s.page), title)
+                v.text("stats", "${s.project.targets.len()} targets     /     ${s.project.evidence.len()} evidence     /     ${s.project.findings.len()} findings", dim)
+                if s.page == .Overview {
+                    v.text("new-title", "NEW PROJECT    /    Enter an unused directory above and a first note below.", dim)
+                    v.row("create", ui.Box { gap: 8.0 }) { mut v =>
+                        v.field("note", "First note", s.note, field, { move t => Msg.Note(t) })
+                        v.button_styled("new", "Create project", normal, .Create)
+                    }
+                }
+                if s.page == .Reports {
+                    v.button_styled("mode", if s.counts { "Show full report" } else { "Show counts only" }, normal, .Toggle)
+                } else if s.page != .Overview {
+                    v.field("query", "Search this view", s.query, field, { move t => Msg.Query(t) })
+                }
+                if s.rows.len() > 20 {
+                    v.row("pager", ui.Box { gap: 12.0 }) { mut v =>
+                        if s.start > 0 { v.button_styled("prev", "Previous", normal, .Previous) }
+                        v.text("range", "${s.start + 1} - ${std.num.min(s.start + 20, s.rows.len())} of ${s.rows.len()}", dim)
+                        if s.start + 20 < s.rows.len() { v.button_styled("next", "Next", normal, .Next) }
+                    }
+                }
+                v.scroll("list-${name(s.page)}-${s.start}", ui.Box { h: .Fill, gap: 10.0 }) { mut v =>
+                    if s.rows.is_empty() { v.text("empty", if s.query.is_empty() { "No records in this view yet." } else { "No matches. Try another phrase." }, dim) }
+                    for i in s.start..std.num.min(s.rows.len(), s.start + 20) {
+                        let row = s.rows[i]
+                        v.col("row-$i", ui.Box { gap: 8.0, style: card }.with_pad_all(16.0)) { mut v =>
+                            if !row.title.is_empty() { v.text("id", row.title, brand) }
+                            v.text("body", row.body, body)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn open(dir: str) -> u8 needs { std.sys.Fs, std.sys.Clock, ui.WindowHost } {
+    let s = State { project: blood_craft_anything.evidence.default_state(), dir: dir.clone(), input: dir.clone() }
+    if (std.sys.Fs.exists(file(dir)) ?? true) { update(mut s, .Load) }
+    else { s.status = "No saved investigation here. Open another workspace to begin." }
+    refresh(mut s)
+    ui.app.run("BloodCraft Anything", 1120.0, 760.0, move s, draw, { mut state, move message, mut _cmds => update(mut state, move message) })
+}
