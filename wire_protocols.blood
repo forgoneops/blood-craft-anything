@@ -32,6 +32,7 @@ priv fn read_varint(data: [u8], mut pos: u64) -> Option<u64> {
     while pos < data.len() && shift < 64 {
         let b = data[pos]
         pos += 1
+        if shift == 63 && b > 1 { return .None }
         val = val | ((b & 0x7f).to_u64() << shift)
         if (b & 0x80) == 0 { return .Some(val) }
         shift += 7
@@ -57,13 +58,13 @@ pub fn decode_protobuf_bytes(path: str, data: [u8], max_fields: u64) -> ProtoDec
                 fields.push(ProtoField { field_number: fnum, wire_type: "varint", value_preview: "${v}" })
             }
             1 => {
-                if pos + 8 > data.len() { ok = false; break }
+                if data.len() - pos < 8 { ok = false; break }
                 pos += 8
                 fields.push(ProtoField { field_number: fnum, wire_type: "fixed64", value_preview: "<8 bytes>" })
             }
             2 => {
                 let .Some(n) = read_varint(data, mut pos) else { ok = false; break }
-                if pos + n > data.len() { ok = false; break }
+                if n > data.len() - pos { ok = false; break }
                 let take = if n > 80 { 80 } else { n }
                 let prev = match (try std.text.from_utf8_slice(data[pos..(pos + take)])) {
                     .Ok(s) => s
@@ -73,7 +74,7 @@ pub fn decode_protobuf_bytes(path: str, data: [u8], max_fields: u64) -> ProtoDec
                 fields.push(ProtoField { field_number: fnum, wire_type: "bytes/str", value_preview: prev })
             }
             5 => {
-                if pos + 4 > data.len() { ok = false; break }
+                if data.len() - pos < 4 { ok = false; break }
                 pos += 4
                 fields.push(ProtoField { field_number: fnum, wire_type: "fixed32", value_preview: "<4 bytes>" })
             }
@@ -159,4 +160,23 @@ test "wire_protocols decodes schemaless Protobuf wire fields and inspects .git f
         let rg = inspect_dotgit_dir("/repo")
         assert rg.has_dotgit && rg.head_ref == "ref: refs/heads/main" && rg.leaked_token_in_remote
     }
+}
+
+test "protobuf rejects malformed lengths and varints" {
+    // A valid u64::MAX length prefix must fail cleanly instead of overflowing pos + n.
+    let huge = std.bytes.Bytes.new()
+    huge.push_bytes([0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x41])
+    let rh = decode_protobuf_bytes("/huge.pb", huge.view_of(), 20)
+    assert !rh.ok && rh.field_count == 0
+
+    // The 10th varint byte may only carry bit 63; higher bits are malformed.
+    let over = std.bytes.Bytes.new()
+    over.push_bytes([0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f])
+    let ro = decode_protobuf_bytes("/over.pb", over.view_of(), 20)
+    assert !ro.ok && ro.field_count == 0
+
+    // Truncated fixed-width fields must also be rejected.
+    let fixed = std.bytes.Bytes.new()
+    fixed.push_bytes([0x09, 0x01, 0x02, 0x03])
+    assert !decode_protobuf_bytes("/fixed.pb", fixed.view_of(), 20).ok
 }

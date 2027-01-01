@@ -4,6 +4,11 @@ All notable changes to **Blood Craft Anything** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Schemaless Protobuf decoder hardening (`wire_protocols.blood`)**: reject malformed 10-byte varints that set bits above bit 63, and use remaining-input checks instead of `pos + n` additions so oversized length prefixes or truncated fixed-width fields fail cleanly rather than overflowing.
+
 ## [5.0.0] - 2026-12-31
 
 ### Added
