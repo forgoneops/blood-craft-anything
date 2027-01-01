@@ -141,6 +141,12 @@ blood-craft-anything design-tokens editorial-obsidian            # generate WCAG
 blood-craft-anything full-audit ./target                         # single-pass executive security & supply-chain audit
 ```
 
+## Search the current investigation
+
+Open **Knowledge** in the workbench or visit `/knowledge`. Search by phrase or record ID across evidence summaries, finding statements, hypothesis claims, questions and the handoff. Matching uses Unicode simple lowercase. Results show up to 50 excerpts. Follow a ledger link to inspect evidence or cited findings. Findings without usable citations are marked **Needs review** and stay out of reports.
+
+Search uses a local POST (up to 256 UTF-8 bytes), not a URL parameter. It does not write to the journal or build a separate index. It does not search other workspaces, attachments or raw evidence details.
+
 ## Investigation snapshots
 
 Before switching to a copy, run `blood-craft-anything snapshot-diff SNAPSHOT_DIR --data-dir WORKSPACE`. Read the output from left to right: current workspace → saved copy. A changed section with equal counts means content or order changed. The preview also compares how many findings qualify for reports. It prints no note text or record IDs, writes nothing and does not restore files. Both saved investigations must be readable and valid (8 MiB each at most). If only formatting or unknown fields differ, the preview distinguishes this from an exact match.
@@ -173,17 +179,37 @@ The first command reports the MP4 movie header duration in milliseconds and the 
 
 The second command exports plain text WebVTT for a compatible player. Supply a JSON array (up to 1 MiB) of single-line notes with `start_ms`, `end_ms` and `text`, in chronological order. Each interval must be nonempty, non-overlapping and within the movie. See `assets/demo-notes.json`. Use a new output path: shell redirection truncates an existing file before validation.
 
+## Review evidence before exporting
+
+In the workbench or `/ledger`, open **Review evidence** to jump to records with missing, duplicated or space-padded IDs, or coverage other than `complete`. The queue appears only when there is something to review. Record numbers refer to the current view. Linked counts include only findings with valid citations and ignore repeated references within one finding.
+
+A coverage warning also appears on each affected finding. It does not change report eligibility or certify the source. Check the original scope before relying on an absence claim. The queue is read-only and does not change the saved investigation.
+
+## Workspace navigation
+
+Ledger, Knowledge, Map and the embedded killsh0t editor share a navigation bar. **History** jumps to the ledger journal. **Counts only** opens an aggregate summary; **Full report** opens HTML containing project text. Both links open separately. Download unsaved shot edits before navigating away. The standalone notes editor does not link to workspace routes.
+
 ## Read-only investigation
 
 Open `/ledger` on the local workbench server or choose **Read-only view** in Investigation. Follow **Sources** to an evidence record and **Cited by** back to any finding that cites it. The page uses no JavaScript. Refresh to see changes. Links refer to positions in the current snapshot, not permanent record IDs. This view does not change server permissions.
 
+Choose **Session history** or open `/ledger#history` to see up to 250 recent journal events, newest first. When both outcomes are present, **Show failures only** hides successful events without changing the saved journal. New HTTP and MCP events display UTC dates. Older entries lack a reliable clock marker and show only sequence numbers. The journal keeps append order even if the system clock changes.
+
 ## Workspace reports
+
+For a counts-only Markdown file, run `blood-craft-anything report-summary --data-dir DIR > summary.md`. In the workbench, **Preview counts** opens the live summary as plain text and **Save counts** requests a fresh copy from `/api/report-summary`. The CLI reads saved state. Review the actual file before sharing: totals can be sensitive and the project may change between preview and download.
+
+This separate export includes only fixed labels and aggregate counts. It omits record text, paths, IDs, dates and project names. Repeated citations count once per source across eligible findings. The coverage count is per eligible finding, not per citation. Full Markdown, HTML and SARIF exports still contain project data.
 
 Use `blood-craft-anything report --data-dir DIR > report.md` to render saved findings and citations without starting a server. Substitute `report-html` for standalone HTML or `sarif` for CI. If `investigation.json` is missing, unreadable or malformed, export fails rather than presenting a blank report. Preserve the file and restore a valid backup before continuing.
 
 Exports include only findings whose citations resolve to unique evidence records. Markdown and HTML show coverage and explain omissions. SARIF records `totalFindings` and `omittedMissingOrAmbiguousEvidence` in the run properties. These checks verify references, not the truth of a claim.
 
 Use `--` before filenames that start with `--`. Unknown commands and options exit with status 2. Run `blood-craft-anything --help` for the command list.
+
+## Evidence map
+
+Choose **Map** next to Evidence Ledger or open `/map`. Follow numbered links between findings, evidence and hypotheses. Select a node to jump to its card. Use **Back to map** to return without resetting the link filter. The diagram previews up to ten connected nodes per column. When both link types are visible, filter the diagram by findings or hypotheses without hiding the full cards below. Each evidence card links back to every referencing node, including drafts. Duplicate references on one node produce one edge. Missing, blank or ambiguous references produce warnings instead of guessed links. A connection is not proof or endorsement. Map numbers refer to the current view; refresh after edits. The map is read-only and requires no JavaScript.
 
 ## Under the hood
 

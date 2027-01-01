@@ -15,9 +15,68 @@ pub fn ledger_html(st: blood_craft_anything.evidence.InvestigationState) -> str 
     render_workspace(st, false, [], true)
 }
 
+priv fn journal_date(entry: blood_craft_anything.evidence.JournalEntry) -> str {
+    if !entry.unix_time || entry.timestamp_ms == 0 || entry.timestamp_ms > std.i64.MAX.to_u64() / 1_000_000 {
+        return ""
+    }
+    let t = std.time.Timestamp { ns: entry.timestamp_ms.to_i64() * 1_000_000 }
+    let stamp = std.time.format_rfc3339(t)
+    let label = stamp[0..19].clone().replace("T", " ")
+    " · <time datetime=\"$stamp\">$label UTC</time>"
+}
+
+// Legacy timestamps may be monotonic nanoseconds, not wall-clock milliseconds.
+// Preserve append order even across restarts and sequence rollover.
+priv fn timeline(st: blood_craft_anything.evidence.InvestigationState) -> str {
+    let n = st.journal.len()
+    let out = r#"<section class="card history" id="history"><h2>Session history</h2>"#
+    if n == 0 {
+        out.push("<p>No activity recorded yet.</p></section>")
+        return out
+    }
+    let start = n - std.num.min(n, 250)
+    let failed: u64 = 0
+    let rows = std.bytes.Bytes.new()
+    let i = n
+    while i > start {
+        i -= 1
+        let entry = st.journal[i]
+        if !entry.ok { failed += 1 }
+        let status = if entry.ok { "OK" } else { "Failed" }
+        let kind = if entry.ok { "success" } else { "failure" }
+        let tool = blood_craft_anything.report_html.esc_html(entry.tool)
+        let summary = blood_craft_anything.report_html.esc_html(entry.summary)
+        rows.push_str("<li class=\"$kind\"><strong>$status</strong> $tool <small class=\"muted mono\">#${entry.seq}${journal_date(entry)}</small><div>$summary</div></li>")
+    }
+    out.push("<p>${n - start} recent events · $failed failed · Newest first</p>")
+    if failed > 0 && failed < n - start {
+        out.push(r#"<input type="checkbox" id="failed-only"><label for="failed-only"> Show failures only</label>"#)
+    }
+    let events = rows.to_str() ?? ""
+    out.push("<ol>$events</ol><a href=\"#overview\">Back to overview</a></section>")
+    out
+}
+
+test "history renders escaped events newest first with a failure filter" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    assert ledger_html(st).contains("No activity recorded yet")
+    blood_craft_anything.evidence.append_journal(mut st, "first", "ok", true, 1000)
+    blood_craft_anything.evidence.append_journal(mut st, "<last>", "<script>", false, std.u64.MAX)
+    let page = ledger_html(st)
+    assert page.contains("1970-01-01 00:00:01 UTC") && page.split("<time ").len() == 2
+    let old = std.json.decode<blood_craft_anything.evidence.JournalEntry>(r#"{"seq":7,"tool":"note","summary":"ok","ok":true,"timestamp_ms":1700000000000}"#)?
+    assert journal_date(old).is_empty()
+    assert page.contains("Show failures only") && page.contains("2 recent events · 1 failed")
+    assert page.contains("&lt;script&gt;") && !page.contains("<script")
+    assert page.find("&lt;last&gt;")? < page.find("OK</strong> first")?
+}
+
 priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, deep: bool, tools: Vec<blood_craft_anything.engine.ToolsetInfo>, reader: bool) -> str {
     let selected = blood_craft_anything.evidence.select_findings(st)
     let backlinks = Map.new<u64, Vec<u64>>()
+    let review = std.bytes.Bytes.new()
+    let flagged: u64 = 0
+    let affected: u64 = 0
     let rows = std.bytes.Bytes.new()
     if st.findings.is_empty() {
         rows.push_str(item("No findings yet", "", "Choose an evidence ID and enter a statement to record a finding."))
@@ -40,6 +99,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
         let idx = selected.rows[selected.rows.len() - 1 - i]
         let row = st.findings[idx]
         let seen = Set.new<u64>()
+        let limited: u64 = 0
         rows.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"finding-$idx\">")
         let kind = std.text.show(row.kind).replace("ClaimKind.", "")
         rows.push_str(item(row.id, kind, row.statement))
@@ -48,6 +108,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
             if selected.positions.lookup(id) is .Some(pos) {
                 if seen.contains(pos) { continue }
                 let _ = seen.insert(pos)
+                if st.evidence[pos].coverage != "complete" { limited += 1 }
                 let refs: Vec<u64> = backlinks.remove(pos) ?? []
                 refs.push(idx)
                 backlinks.insert(pos, move refs)
@@ -55,7 +116,12 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
                 rows.push_str("<a href=\"#record-$pos\">$label</a>")
             }
         }
-        rows.push_str("</div></article>")
+        rows.push_str("</div>")
+        if limited > 0 {
+            affected += 1
+            rows.push_str("<p class=\"review-note\">Check coverage · Sources not marked complete: $limited. This finding remains in reports.</p>")
+        }
+        rows.push_str("</article>")
     }
     let ev = std.bytes.Bytes.new()
     if st.evidence.is_empty() {
@@ -68,6 +134,20 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
         let kind = std.text.show(e.kind).replace("ClaimKind.", "")
         let unique = !selected.ambiguous.contains(e.id) && !e.id.trim().is_empty()
         let label = if unique { kind.clone() } else { "${kind} · Check ID" }
+        let reason: Vec<str> = []
+        if e.id.trim().is_empty() { reason.push("Missing ID") }
+        else if !unique { reason.push("Duplicate ID") }
+        else if e.id != e.id.trim() { reason.push("Outer whitespace in ID") }
+        if e.coverage != "complete" {
+            if e.coverage.trim().is_empty() { reason.push("Unknown coverage") }
+            else { reason.push("Check coverage") }
+        }
+        let issues = std.text.join(reason, " · ")
+        if !reason.is_empty() {
+            flagged += 1
+            let count = if backlinks.get_view(pos) is .Some(refs) { refs.len() } else { 0 }
+            review.push_str("<li><a href=\"#record-$pos\">Record ${pos + 1}</a> · $issues · Linked findings: $count</li>")
+        }
         if !reader && unique && e.id == e.id.trim() {
             let id = blood_craft_anything.report_html.esc_html(e.id)
             let source = blood_craft_anything.report_html.esc_html(e.source_tool)
@@ -75,6 +155,7 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
         }
         ev.push_str("<article class=\"evidence-row\" tabindex=\"-1\" id=\"record-$pos\">")
         ev.push_str(item("${e.id} · $label", e.source_tool, "${e.summary} (coverage: ${e.coverage})"))
+        if !reason.is_empty() { ev.push_str("<p class=\"review-note\">$issues</p>") }
         if backlinks.remove(pos) is .Some(refs) {
             ev.push_str("<div class=\"citations\">Cited by:")
             for idx in refs {
@@ -88,11 +169,16 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
     ev.push_str("<datalist id=\"evidence-options\">")
     ev.push_str(choices.to_str() ?? "")
     ev.push_str("</datalist>")
-    let evidence = ev.to_str() ?? ""
+    let evidence = ""
+    if flagged > 0 {
+        let links = review.to_str() ?? ""
+        evidence.push("<details class=\"review-queue\"><summary>Review evidence · $flagged flagged</summary><p>Findings citing sources not marked complete: $affected. Coverage describes scope, not accuracy. Only findings with valid citations are counted.</p><ul>$links</ul></details>")
+    }
+    evidence.push(ev.to_str() ?? "")
     let findings = rows.to_str() ?? ""
     if reader {
         let head = page_head().replace("Workbench", "Investigation")
-        return "$head<main class=\"reader\"><nav class=\"citations\"><a href=\"/\">Workbench</a><a href=\"/ledger\">Refresh</a><a href=\"/api/report.html\">HTML report</a></nav><h1>Investigation · Read only</h1><div class=\"cols-2\"><section class=\"card\"><h2>Evidence (${st.evidence.len()})</h2>$evidence</section><section class=\"card\"><h2>Cited findings (${selected.rows.len()})</h2>$findings</section></div></main></body></html>"
+        return "$head<main class=\"reader\" id=\"overview\">${blood_craft_anything.navigation.workspace(.Ledger)}<h1>Investigation · Read only</h1><div class=\"cols-2\"><section class=\"card\"><h2>Evidence (${st.evidence.len()})</h2>$evidence</section><section class=\"card\"><h2>Cited findings (${selected.rows.len()})</h2>$findings</section></div>${timeline(st)}</main></body></html>"
     }
     let total: u64 = 0
     let cards = std.bytes.Bytes.new()
@@ -116,6 +202,22 @@ priv fn render_workspace(st: blood_craft_anything.evidence.InvestigationState, d
     "${parts[0]}$evidence${parts[1]}$findings${parts[2]}$catalog${parts[3]}"
 }
 
+test "review counts each record and finding once without changing report eligibility" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    assert !ledger_html(st).contains("Review evidence ·")
+    for id in ["source", "other", "dup", "dup", " "] {
+        st.evidence.push(blood_craft_anything.evidence.EvidenceRecord { id: id.clone(), source_tool: "note", summary: "Example", coverage: "partial" })
+    }
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "ok", statement: "Visible", evidence_ids: ["source", "source", "other"] })
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "excluded", statement: "Hidden", evidence_ids: ["source", "dup"] })
+    let page = ledger_html(st)
+    assert page.contains("Review evidence · 5 flagged") && page.contains("Missing ID · Check coverage")
+    assert page.contains("Findings citing sources not marked complete: 1.")
+    assert page.contains("Sources not marked complete: 2.")
+    assert page.contains("#record-0\">Record 1</a> · Check coverage · Linked findings: 1")
+    assert page.contains("id=\"finding-0\"") && !page.contains("id=\"finding-1\"")
+}
+
 test "ledger links only unique sources and identifies excluded references" {
     let st = blood_craft_anything.evidence.InvestigationState {}
     for id in ["a&b", "dup", "dup"] {
@@ -135,6 +237,89 @@ test "ledger links only unique sources and identifies excluded references" {
 /// Embedded BloodCraft Anything Workbench UI (Scythed UI).
 /// Apple HIG Clarity & Deference + WebGL2 ambient film-grain/crimson shader + asymmetric 45-deg cut corners.
 /// Zero innerHTML, full keyboard navigation (Cmd/Ctrl+K Command Palette, Ctrl+1..5 tabs), prefers-reduced-motion safe.
+priv fn excerpt(text: str, needle: str) -> str {
+    if text.len() <= 480 { return text.clone() }
+    // Simple lowercase may change UTF-8 byte lengths. Map the match back to the original.
+    let folded = std.text.lower(text)
+    let offset = folded.find(needle) ?? 0
+    let original: u64 = 0
+    for _ in folded[0..offset].chars() {
+        original += std.text.scalar_len(text.byte(original))
+    }
+    let start = if original > 72 { text.floor_char_boundary(original - 72) } else { 0 }
+    let end = text.floor_char_boundary(std.num.min(text.len(), start + 480))
+    let left = if start > 0 { "…" } else { "" }
+    let right = if end < text.len() { "…" } else { "" }
+    "$left${text[start..end]}$right"
+}
+
+priv struct SearchResults {
+    rows: std.bytes.Bytes
+    count: u64 = 0
+    needle: str
+}
+
+priv fn hit(mut results: SearchResults, kind: str, id: str, text: str, anchor: Option<str>) {
+    let needle = results.needle
+    if !std.text.lower(id).contains(needle) && !std.text.lower(text).contains(needle) { return }
+    results.count += 1
+    if results.count > 50 { return }
+    results.rows.push_str(item(kind, excerpt(id, needle), excerpt(text, needle)))
+    if anchor is .Some(target) {
+        results.rows.push_str("<a href=\"/ledger#$target\">Open in ledger</a>")
+    }
+}
+
+pub fn knowledge_html(st: blood_craft_anything.evidence.InvestigationState, query: str) -> str {
+    let html = page_head().replace("Workbench", "Knowledge")
+    html.push(r#"<main class="reader">"#)
+    html.push(blood_craft_anything.navigation.workspace(.Knowledge))
+    html.push(r#"<h1>Knowledge</h1><section class="card" style="overflow-wrap:anywhere"><form action="/knowledge" method="post" role="search" autocomplete="off"><label for="term">Search this investigation</label><input id="term" name="q" type="search" required maxlength="256" placeholder="Phrase or record ID" value=""#)
+    html.push(blood_craft_anything.report_html.esc_html(query))
+    html.push(r#""><div class="citations"><button type="submit">Search</button><a href="/knowledge">Clear</a></div></form><p class="muted">Evidence summaries, findings, hypotheses, questions and handoff. Up to 256 UTF-8 bytes.</p>"#)
+    let needle = std.text.lower(query.trim())
+    if !needle.is_empty() {
+        let results = SearchResults { rows: std.bytes.Bytes.new(), needle }
+        let selected = blood_craft_anything.evidence.select_findings(st)
+        let cited = Set.new<u64>()
+        for idx in selected.rows { cited.insert(idx) }
+        for i in 0..st.findings.len() {
+            let row = st.findings[i]
+            let ok = cited.contains(i)
+            hit(mut results, if ok { "Cited finding" } else { "Finding · Needs review" }, row.id, row.statement, if ok { .Some("finding-$i") } else { .None })
+        }
+        for i in 0..st.evidence.len() {
+            let row = st.evidence[i]
+            hit(mut results, "Evidence", row.id, row.summary, .Some("record-$i"))
+        }
+        for row in st.hypotheses { hit(mut results, "Hypothesis", row.id, row.claim, .None) }
+        for row in st.unknowns { hit(mut results, "Question", row.id, row.question, .None) }
+        hit(mut results, "Handoff", "", st.handoff, .None)
+        let count = results.count
+        if count == 0 { html.push("<p>No matches. Try a shorter phrase or an ID.</p>") }
+        else if count > 50 { html.push("<p>First 50 of $count matches. Narrow your search.</p>") }
+        else { html.push("<p>Matches: $count</p>") }
+        html.push(results.rows.to_str() ?? "")
+    }
+    html.push("</section></main></body></html>")
+    html
+}
+
+test "knowledge search separates draft findings from linked evidence and escapes notes" {
+    let st = blood_craft_anything.evidence.InvestigationState {}
+    st.evidence.push(blood_craft_anything.evidence.EvidenceRecord { id: "ev-1", source_tool: "note", summary: "Café <script>" })
+    st.findings.push(blood_craft_anything.evidence.Finding { id: "draft", statement: "CAFÉ" })
+    for i in 0..300 { st.handoff.push("İ") }
+    st.handoff.push("Milestone")
+    assert knowledge_html(st, "milestone").contains("Milestone")
+    let page = knowledge_html(st, "café")
+    assert page.contains("Matches: 2") && page.contains("Needs review")
+    assert page.contains("/ledger#record-0") && !page.contains("/ledger#finding-0")
+    assert page.contains("&lt;script&gt;") && !page.contains("<script")
+    assert knowledge_html(st, "EV-1").contains("Matches: 1")
+    assert knowledge_html(st, "<script>").contains("value=\"&lt;script&gt;\"")
+}
+
 priv fn page_head() -> str {
     r#"<!DOCTYPE html>
 <html lang="en">
@@ -318,6 +503,11 @@ button.ghost:hover, a.ghost:hover { border-color: var(--rim-red); color: var(--b
 a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
 .item, .citations { overflow-wrap:anywhere; min-width:0; }
 .evidence-row { scroll-margin-block:5rem; }
+.review-note, .review-queue summary { color:var(--blush); font-weight:600; }
+.review-queue { margin-block:12px; line-height:1.55; overflow-wrap:anywhere; }
+.review-queue summary { cursor:pointer; padding-block:8px; }
+.review-queue ul { padding-inline-start:20px; max-height:16rem; overflow:auto; }
+.review-queue li { margin-block:8px; }
 .evidence-row:target, .evidence-row:focus-visible { outline:2px solid var(--blush); outline-offset:3px; }
 .citations { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; color:var(--mut); font:12px var(--mono); }
 .citations a, .citation-review summary { color:var(--blush); cursor:pointer; padding:6px; }
@@ -381,11 +571,51 @@ a.ghost { display:inline-flex; align-items:center; text-decoration:none; }
   .stage { padding: 18px 16px 48px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+.map-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:20px; align-items:start; }
+.map-grid article { margin:12px 0; border-left:3px solid #82cabb; overflow-wrap:anywhere; scroll-margin-top:16px; }
+.map-grid section:first-child article { border-color:var(--blush); }
+.map-grid section:last-child article { border-color:#c3a9ed; }
+.network { text-align:center; margin-bottom:22px; min-width:0; }
+.network input { width:auto; vertical-align:middle; accent-color:var(--blush); }
+.network label { display:inline-block; padding:10px 6px; min-height:44px; cursor:pointer; vertical-align:middle; }
+.network input:checked + label { color:var(--blush); text-decoration:underline; text-underline-offset:5px; }
+.network .plot { position:relative; width:100%; max-width:720px; margin:12px auto; }
+.network svg { display:block; width:100%; pointer-events:none; }
+.network .plot a { position:absolute; width:24%; height:44px; line-height:42px; border:1px solid; border-radius:8px; background:#19191d; font-family:monospace; font-weight:600; text-decoration:none; }
+.network a.source { left:38%; color:#82cabb; }
+.network a.from-f { left:3%; color:#ff928a; }
+.network a.from-h { left:73%; color:#c3a9ed; }
+.network a:hover, .network a:focus-visible { outline:2px solid currentColor; background:#38343b; }
+@media (max-width:480px) { .reader .network { padding:10px; } .network label { font-size:12px; padding-inline:4px; } }
+#only-f:checked ~ .plot .from-h, #only-h:checked ~ .plot .from-f { display:none; }
+.map-grid article:target { outline:2px solid var(--blush); outline-offset:3px; }
+.map-grid a, .map-grid .issue { display:inline-block; padding:6px 9px; margin:4px 4px 0 0; background:var(--elevated); border-radius:5px; }
+.map-grid a:focus-visible { outline:2px solid currentColor; }
+.map-grid .issue { color:var(--blush); }
 .reader { max-width:1440px; margin:auto; padding:clamp(12px,3vw,42px); }
 .reader .card { min-width:0; }
+.workspace-nav { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px 0 16px; font:13px var(--mono); }
+.workspace-nav a, .workspace-nav strong { display:inline-flex; align-items:center; min-height:44px; padding:0 10px; border-radius:8px; }
+.workspace-nav strong { background:var(--blush); color:#171419; }
+.workspace-nav a:hover, .workspace-nav a:focus-visible { background:#31272e; outline:1px solid var(--blush); }
+.history { margin-top:18px; overflow-wrap:anywhere; }
+.history ol { list-style:none; padding:0; }
+.history li { border-left:3px solid #65bfaa; padding:8px 14px; margin:10px 0; }
+.history .failure { border-color:var(--blush); }
+.history .failure strong { color:var(--blush); }
+.history small { display:block; margin:4px 0; }
+.history input { width:auto; accent-color:var(--blush); }
+.history label { display:inline; cursor:pointer; }
+#failed-only:checked ~ ol .success { display:none; }
 </style>
 </head>
 <body>"#
+}
+
+pub fn evidence_map(st: blood_craft_anything.evidence.InvestigationState) -> str {
+    let head = page_head().replace("Workbench", "Evidence map")
+    let body = blood_craft_anything.connections.render(st)
+    "$head$body</body></html>"
 }
 
 pub fn index_html() -> str {
@@ -409,6 +639,7 @@ pub fn index_html() -> str {
     <button class="nav" data-tab="cmp" type="button"><span><span class="nav-num">04</span>Compare &amp; Oracle</span></button>
     <button class="nav" data-tab="tools" type="button"><span><span class="nav-num">05</span>Toolsets &amp; MCP</span></button>
     <a class="nav" href="/killsh0t"><span><span class="nav-num">06</span>killsh0t</span></a>
+    <a class="nav" href="/knowledge"><span><span class="nav-num">07</span>Knowledge</span></a>
     <div class="sidebar-foot">
       <div class="mode-pill"><span class="dot" id="modeDot"></span><span id="modeBadge">MODE: CLEAN ROOM</span></div>
       <button class="ghost" id="btnToggleDeep" type="button" style="width:100%;margin-top:8px">ENABLE DEEP MODE</button>
@@ -422,6 +653,8 @@ pub fn index_html() -> str {
         <h1 id="viewTitle">Study &amp; Triage</h1>
       </div>
       <div class="row">
+        <a class="ghost" href="/api/report-summary" target="_blank" rel="noopener" title="Preview aggregate counts without project text or IDs">PREVIEW COUNTS</a>
+        <a class="ghost" href="/api/report-summary" download="summary.md" title="Download current counts only. Review before sharing.">SAVE COUNTS</a>
         <a class="ghost" target="_blank" rel="noopener" href="/api/report">EXPORT MD</a>
         <a class="ghost" target="_blank" rel="noopener" href="/api/report.html">EXPORT HTML</a>
         <a class="ghost" target="_blank" rel="noopener" href="/api/report.sarif">EXPORT SARIF</a>
@@ -477,7 +710,7 @@ pub fn index_html() -> str {
     <section class="pane" id="pane-inv">
       <div class="cols-2">
         <div class="card">
-          <div class="card-head"><h2>Evidence Ledger</h2><span class="muted mono"><a class="ghost" href="/ledger" target="_blank" rel="noopener">Read-only view</a></span></div>
+          <div class="card-head"><h2>Evidence Ledger</h2><span class="muted mono"><a class="ghost" href="/map">Map</a> <a class="ghost" href="/ledger" target="_blank" rel="noopener">Read-only view</a></span></div>
           <div id="evList"><!--ledger--></div>
         </div>
         <div class="card">
